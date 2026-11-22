@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://commondatastorage.googleapis.com; img-src 'self' data: http: https:; media-src 'self' blob: data: http: https:; connect-src 'self' blob: data: http: https:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'">
+    <title>WebPlayer - 在线视频播放器</title>
+    <link rel="stylesheet" href="../css/player.css">
+</head>
+<body>
+    <div class="app">
+        <!-- ===================== 搜索界面 ===================== -->
+        <div class="view search-view" id="searchView">
+            <header class="header">
+                <h1>🎬 WebPlayer</h1>
+                <p class="subtitle">智能网络视频播放器</p>
+            </header>
+
+            <section class="search-section">
+                <div class="search-box">
+                    <input type="text" id="searchInput" placeholder="搜索电影、电视剧或粘贴视频链接..." class="search-input">
+                    <select id="qualityFilter" class="quality-select" title="按分辨率筛选搜索结果">
+                        <option value="0">全部画质</option>
+                        <option value="2">720P 及以上</option>
+                        <option value="3">1080P 及以上</option>
+                        <option value="4">仅 4K</option>
+                    </select>
+                    <button id="searchBtn" class="btn btn-primary">
+                        <span class="btn-text">搜索资源</span>
+                        <span class="loading" id="searchLoading"></span>
+                    </button>
+                </div>
+                <div class="search-meta" id="searchMeta"></div>
+            </section>
+
+            <div class="results-area">
+                <!-- 未搜索时的使用说明 -->
+                <section class="info-section" id="infoSection">
+                    <h2 class="section-title">使用说明</h2>
+                    <div class="info-content">
+                        <p>🎯 <strong>支持的功能：</strong></p>
+                        <ul>
+                            <li>搜索国内影视资源（光速 / 速播 / 360 等采集接口）</li>
+                            <li>按分辨率筛选结果（4K / 1080P / 720P）</li>
+                            <li>播放、暂停、进度、音量调节、小窗播放</li>
+                            <li>调整播放速度（0.5x - 2x）</li>
+                            <li>全屏播放，支持 m3u8 / mp4 / dash，多集可选</li>
+                            <li>卡顿时可一键切换同一影片的其他播放源</li>
+                        </ul>
+                        <p class="tip">💡 <strong>提示：</strong>可以直接粘贴视频链接（.mp4, .m3u8 等格式）到搜索框进行播放</p>
+                    </div>
+                </section>
+
+                <!-- 搜索结果列表（网格，最大化自适应列数） -->
+                <div class="resource-list" id="resourceList" style="display: none;"></div>
+            </div>
+
+            <footer class="footer">
+                <p>WebPlayer &copy; 2026 - 仅供学习使用</p>
+            </footer>
+        </div>
+
+        <!-- ===================== 播放界面 ===================== -->
+        <div class="view player-view" id="playerView" style="display: none;">
+            <div class="player-topbar">
+                <button id="backBtn" class="back-btn" title="返回搜索">← 返回</button>
+                <span class="now-playing" id="nowPlayingTitle"></span>
+                <span class="live-quality" id="liveQuality"></span>
+            </div>
+
+            <section class="player-section">
+                <div class="player-wrapper">
+                    <video id="videoPlayer" class="video-player" controls>
+                        您的浏览器不支持视频播放
+                    </video>
+                </div>
+            </section>
+
+            <div class="player-bottom">
+                <!-- 播放源切换区（存在多个可播放源时显示） -->
+                <section class="source-section" id="sourceSection" style="display: none;">
+                    <div class="source-title">播放源</div>
+                    <div class="source-list" id="sourceList"></div>
+                </section>
+
+                <!-- 播放控制区 -->
+                <section class="player-controls">
+                    <div class="controls-row">
+                        <button id="playPauseBtn" class="control-btn" title="播放/暂停">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path id="playIcon" d="M8 5v14l11-7z"/>
+                                <path id="pauseIcon" d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" style="display: none;"/>
+                            </svg>
+                        </button>
+
+                        <div class="time-display">
+                            <span id="currentTime">00:00</span>
+                            <span class="time-separator">/</span>
+                            <span id="duration">00:00</span>
+                        </div>
+
+                        <div class="volume-control">
+                            <button id="muteBtn" class="control-btn control-btn-sm" title="静音/取消静音">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                                    <path id="volumeIcon" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                                    <path id="muteIcon" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" style="display: none;"/>
+                                </svg>
+                            </button>
+                            <input type="range" id="volumeBar" class="volume-bar" min="0" max="100" value="100" title="音量 0-100">
+                            <span class="volume-value" id="volumeValue">100</span>
+                        </div>
+
+                        <div class="speed-control">
+                            <label for="playbackSpeed">速度:</label>
+                            <select id="playbackSpeed" class="speed-select">
+                                <option value="0.5">0.5x</option>
+                                <option value="0.75">0.75x</option>
+                                <option value="1" selected>1x</option>
+                                <option value="1.25">1.25x</option>
+                                <option value="1.5">1.5x</option>
+                                <option value="2">2x</option>
+                            </select>
+                        </div>
+
+                        <button id="pipBtn" class="control-btn" title="小窗播放">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.98h18v14.04z"/>
+                            </svg>
+                        </button>
+
+                        <button id="fullscreenBtn" class="control-btn" title="全屏">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="progress-bar-container">
+                        <input type="range" id="progressBar" class="progress-bar" min="0" max="100" value="0">
+                    </div>
+                </section>
+
+                <!-- 集数选择区（多集时显示） -->
+                <section class="episode-section" id="episodeSection" style="display: none;">
+                    <div class="episode-title">选集</div>
+                    <div class="episode-list" id="episodeList"></div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <script src="../lib/hls.min.js"></script>
+    <script src="../lib/dash.all.min.js"></script>
+    <script src="../src/app.js"></script>
+    <script src="../src/electron-bridge.js"></script>
+</body>
+</html>

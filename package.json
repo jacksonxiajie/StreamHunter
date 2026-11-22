@@ -1,0 +1,67 @@
+{
+  "name": "webplayer",
+  "version": "1.0.0",
+  "description": "基于 Electron 的网络视频播放器",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win --x64",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux",
+    "test": "node test/test-crawlers.js"
+  },
+  "keywords": [
+    "video",
+    "player",
+    "electron",
+    "webplayer"
+  ],
+  "author": "WebPlayer Team",
+  "license": "MIT",
+  "devDependencies": {
+    "dashjs": "^5.3.0",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.0",
+    "hls.js": "^1.7.4"
+  },
+  "dependencies": {
+    "axios": "^1.7.0",
+    "cheerio": "^1.0.0"
+  },
+  "build": {
+    "appId": "com.webplayer.app",
+    "productName": "WebPlayer",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!test/**",
+      "!doc/**",
+      "!*.md",
+      "!build-log.txt",
+      "!lib/README.md"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "assets/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "assets/icon.png"
+    }
+  }
+}

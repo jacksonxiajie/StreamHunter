@@ -1,0 +1,63 @@
+候选 59 | ac=list 可达 4 | 搜索有结果 9 | 首集地址可取 8
+
+== 搜索可用（按关键词命中条数排序）==
+豪华资源       狂飙:20条/1289ms  唐探1900:1条/1269ms  播放校验 200 text/html; charset=utf-8
+    https://hhzyapi.com/api.php/provide/vod
+360资源      狂飙:20条/856ms  唐探1900:3条/1238ms  播放校验 200 application/vnd.apple.mpegURL
+    https://360zy.com/api.php/provide/vod
+最大资源       狂飙:20条/2874ms  唐探1900:20条/1633ms  播放校验失败 ECONNABORTED
+    https://api.zuidapi.com/api.php/provide/vod
+(未命名)      狂飙:20条/595ms  唐探1900:1条/661ms  播放校验 206 text/html; charset=utf-8
+    https://jinyingzy.com/api.php/provide/vod
+魔都资源       狂飙:15条/360ms  唐探1900:1条/320ms  播放校验 206 application/vnd.apple.mpegURL
+    https://www.mdzyapi.com/api.php/provide/vod
+非凡影视       狂飙:13条/412ms  唐探1900:1条/231ms  播放校验 200 text/html
+    http://ffzy5.tv/api.php/provide/vod
+(未命名)      狂飙:13条/543ms  唐探1900:1条/232ms  播放校验 206 text/html
+    https://api.ffzyapi.com/api.php/provide/vod
+百度云资源      狂飙:10条/1568ms  唐探1900:1条/1218ms  播放校验 206 application/vnd.apple.mpegurl; charset=utf-8
+    https://api.apibdzy.com/api.php/provide/vod
+(未命名)      狂飙:6条/775ms  唐探1900:1条/278ms  播放校验 206 text/html; charset=utf-8
+    https://api.ukuapi88.com/api.php/provide/vod
+
+== ac=list 可达但搜索无结果 ==
+茅台资源       https://caiji.maotaizy.cc/api.php/provide/vod
+虎牙资源       https://www.huyaapi.com/api.php/provide/vod
+光速资源       https://api.guangsuapi.com/api.php/provide/vod
+
+== 不可达 ==
+如意资源       ALL_FORMS_FAIL 372ms http://cj.rycjapi.com/api.php/provide/vod
+电影天堂资源     ALL_FORMS_FAIL 18056ms https://caiji.dyttzyapi.com/api.php/provide/vod
+暴风资源       ALL_FORMS_FAIL 18053ms https://bfzyapi.com/api.php/provide/vod
+豆瓣资源       ALL_FORMS_FAIL 3218ms https://dbzy.tv/api.php/provide/vod
+樱花资源       ALL_FORMS_FAIL 18035ms https://m3u8.apiyhzy.com/api.php/provide/vod
+旺旺短剧       ALL_FORMS_FAIL 18047ms https://wwzy.tv/api.php/provide/vod
+iKun资源     ALL_FORMS_FAIL 399ms https://ikunzyapi.com/api.php/provide/vod
+量子资源       ALL_FORMS_FAIL 18036ms https://cj.lziapi.com/api.php/provide/vod
+速播资源       ALL_FORMS_FAIL 18040ms https://subocaiji.com/api.php/provide/vod
+索尼资源       ALL_FORMS_FAIL 18035ms https://suoniapi.com/api.php/provide/vod
+閃電资源       ALL_FORMS_FAIL 834ms https://sdzyapi.com/api.php/provide/vod
+CK资源       ALL_FORMS_FAIL 813ms https://ckzy.me/api.php/provide/vod
+U酷资源       ALL_FORMS_FAIL 18018ms https://api.ukuapi.com/api.php/provide/vod
+新浪点播       ALL_FORMS_FAIL 18035ms https://api.xinlangapi.com/xinlangapi.php/provide/vod
+红牛资源       ALL_FORMS_FAIL 855ms https://www.hongniuzy2.com/api.php/provide/vod
+快车资源       ALL_FORMS_FAIL 18018ms https://caiji.kuaichezy.org/api.php/provide/vod
+(未命名)      ENOTFOUND 17ms https://caiji.dbzy.tv/api.php/provide/vod
+(未命名)      ALL_FORMS_FAIL 822ms https://caiji.moduapi.cc/api.php/provide/vod
+(未命名)      ALL_FORMS_FAIL 819ms http://zuidazy.me/api.php/provide/vod
+(未命名)      ALL_FORMS_FAIL 18031ms https://api.wwzy.tv/api.php/provide/vod
+(未命名)      ENOTFOUND 13ms https://collect.wolongzy.cc/api.php/provide/vod
+(未命名)      ALL_FORMS_FAIL 18040ms https://xsd.sdzyapi.com/api.php/provide/vod
+天空资源2      ECONNREFUSED 3325ms https://tkzy1.com/api.php/provide/vod
+皮索资源       ENOTFOUND 204ms https://pisoapi.com/api.php/provide/vod
+四步资源       ENOTFOUND 114ms https://sbzy-api.com/api.php/provide/vod
+飞速资源       ENOTFOUND 14ms https://www.feisuzyapi.com/api.php/provide/vod
+大鱼资源       ENOTFOUND 119ms https://www.bigeszy.com/api.php/provide/vod
+三九资源       ALL_FORMS_FAIL 18036ms https://www.03f.cn/extend/api.php/provide/vod
+淘片资源       ALL_FORMS_FAIL 2297ms https://taopianapi.com/home/cjapi/as/mc10/vod/xml
+金盾资源       ENOTFOUND 132ms https://www.jdsurv.com/api.php/provide/vod
+华为资源       ENOTFOUND 96ms https://hwzy.tv/api.php/provide/vod
+阳光资源       ECONNREFUSED 3629ms https://yghe.net/api.php/provide/vod
+小猫资源       ECONNREFUSED 3740ms https://xmaozy.com/api.php/provide/vod
+乐播资源       ENOTFOUND 169ms https://lbzyapi.com/api.php/provide/vod
+番茄资源       ENOTFOUND 123ms https://fqzy.tv/api.php/provide/vod
