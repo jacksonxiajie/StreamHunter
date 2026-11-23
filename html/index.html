@@ -62,12 +62,7 @@
 
         <!-- ===================== 播放界面 ===================== -->
         <div class="view player-view" id="playerView" style="display: none;">
-            <div class="player-topbar">
-                <button id="backBtn" class="back-btn" title="返回搜索">← 返回</button>
-                <span class="now-playing" id="nowPlayingTitle"></span>
-                <span class="live-quality" id="liveQuality"></span>
-            </div>
-
+            <!-- 左侧：视频播放区 -->
             <section class="player-section">
                 <div class="player-wrapper">
                     <video id="videoPlayer" class="video-player" controls>
@@ -76,14 +71,30 @@
                 </div>
             </section>
 
-            <div class="player-bottom">
+            <!-- 右侧：视频选择区（返回 → 片名 → 播放源 → 选集） -->
+            <aside class="player-sidebar">
+                <div class="sidebar-head">
+                    <button id="backBtn" class="back-btn" title="返回搜索" aria-label="返回搜索">←</button>
+                    <span class="now-playing" id="nowPlayingTitle"></span>
+                    <span class="live-quality" id="liveQuality"></span>
+                </div>
+
                 <!-- 播放源切换区（存在多个可播放源时显示） -->
                 <section class="source-section" id="sourceSection" style="display: none;">
                     <div class="source-title">播放源</div>
                     <div class="source-list" id="sourceList"></div>
                 </section>
 
-                <!-- 播放控制区 -->
+                <!-- 集数选择区（多集时显示） -->
+                <section class="episode-section" id="episodeSection" style="display: none;">
+                    <div class="episode-head">
+                        <div class="episode-title">选集</div>
+                        <span class="episode-count" id="episodeCount"></span>
+                    </div>
+                    <div class="episode-list" id="episodeList"></div>
+                </section>
+
+                <!-- 播放控制区（已隐藏，控制交给 video 原生控件） -->
                 <section class="player-controls">
                     <div class="controls-row">
                         <button id="playPauseBtn" class="control-btn" title="播放/暂停">
@@ -139,13 +150,7 @@
                         <input type="range" id="progressBar" class="progress-bar" min="0" max="100" value="0">
                     </div>
                 </section>
-
-                <!-- 集数选择区（多集时显示） -->
-                <section class="episode-section" id="episodeSection" style="display: none;">
-                    <div class="episode-title">选集</div>
-                    <div class="episode-list" id="episodeList"></div>
-                </section>
-            </div>
+            </aside>
         </div>
     </div>
 

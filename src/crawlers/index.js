@@ -9,6 +9,8 @@ class VideoSearchAggregator {
         this.site = new SiteHtmlCrawler();
         this.cache = new Map();
         this.cacheTtl = 5 * 60 * 1000; // 5 分钟
+        this.perSourceLimit = 20;   // 每个采集接口最多取多少条（原先只取 8，容易被切掉）
+        this.maxResults = 60;       // 最终返回给前端的资源数上限
     }
 
     /**
@@ -16,7 +18,18 @@ class VideoSearchAggregator {
      * @returns {Promise<Array>} 归一化后的资源列表
      */
     async search(keyword) {
+        const { items } = await this.searchWithMeta(keyword);
+        return items;
+    }
+
+    /**
+     * 检索所有可用源（CMS 各接口 + 站点网页全部并发跑完，不在拿到结果后提前停止），
+     * 并返回本轮覆盖情况，供界面说明"这次到底查了哪些源、各拿了多少"。
+     * @returns {Promise<{items: Array, meta: Object}>}
+     */
+    async searchWithMeta(keyword) {
         const ck = keyword.trim();
+        const t0 = Date.now();
         if (this.cache.has(ck)) {
             console.log('[聚合器] 命中缓存');
             return this.cache.get(ck);
@@ -26,10 +39,12 @@ class VideoSearchAggregator {
 
         // CMS 接口与站点网页并行；任一失败不影响另一个（内部已 try/catch）
         // 站点爬虫要抓 MB 级网页，给它加截止时间，避免拖垮整体搜索响应
-        const [cmsItems, siteItems] = await Promise.all([
-            this.cms.search(ck).catch(e => { console.error('[聚合器] CMS失败:', e.message); return []; }),
+        const [cmsRes, siteItems] = await Promise.all([
+            this.cms.searchDetail(ck, this.perSourceLimit)
+                .catch(e => { console.error('[聚合器] CMS失败:', e.message); return { items: [], stats: [], elapsed: 0 }; }),
             this.withDeadline(this.site.search(ck), 12000, '站点').catch(e => { console.error('[聚合器] 站点失败:', e.message); return []; }),
         ]);
+        const cmsItems = cmsRes.items;
         results.push(...cmsItems, ...siteItems);
 
         const unique = this.mergeByTitle(results);
@@ -38,13 +53,31 @@ class VideoSearchAggregator {
         const matched = unique.filter(it => this.titleMatches(it.title, ck));
         // 画质高的排前面（4K > 1080P > 720P > 未知），便于优先看到高清源
         const sorted = matched.sort((a, b) => (b.qualityRank || 0) - (a.qualityRank || 0));
-        const final = sorted.slice(0, 40);
+        const final = sorted.slice(0, this.maxResults);
+        // 可切换线路总数：所有资源的名下播放源相加，用于告知用户"合源并未丢弃其他站的同一部片"
+        const lines = final.reduce((n, it) => n + ((it.sources || []).length || 1), 0);
+        const perSource = cmsRes.stats || [];
+        const meta = {
+            keyword: ck,
+            cmsSources: this.cms.resources.length,
+            cmsResponded: perSource.filter(s => s.count > 0).length,
+            cmsItems: cmsItems.length,
+            siteItems: siteItems.length,
+            merged: unique.length,
+            matched: matched.length,
+            returned: final.length,
+            lines,
+            elapsed: Date.now() - t0,
+            perSource,
+        };
 
-        console.log(`[聚合器] CMS ${cmsItems.length} + 站点 ${siteItems.length} → 同名合源 ${unique.length} → 精确匹配 ${final.length}`);
+        console.log(`[聚合器] "${ck}" ${meta.cmsSources} 个采集接口中 ${meta.cmsResponded} 个有结果：`
+            + `CMS ${cmsItems.length} + 站点 ${siteItems.length} → 同名合源 ${unique.length}`
+            + ` → 精确匹配 ${matched.length} → 返回 ${final.length} 个资源/${lines} 条线路（${meta.elapsed}ms）`);
 
-        this.cache.set(ck, final);
+        this.cache.set(ck, { items: final, meta });
         setTimeout(() => this.cache.delete(ck), this.cacheTtl);
-        return final;
+        return { items: final, meta };
     }
 
     /** 超时弃用：支线源太慢时先返回已有结果，不让用户等整个慢源 */

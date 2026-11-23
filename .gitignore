@@ -8,6 +8,8 @@ yarn-error.log*
 dist/
 build/
 out/
+.screenshots/
+.trae-html-share-packages
 
 # IDE
 .vscode/

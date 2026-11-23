@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('path');
 const { registerIPCHandlers } = require('./ipc-handlers');
 
@@ -13,6 +13,7 @@ function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1200,
         height: 800,
+        autoHideMenuBar: true,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             nodeIntegration: false,
@@ -20,6 +21,9 @@ function createWindow() {
         },
         icon: path.join(projectRoot, 'assets', 'icon.png')
     });
+
+    // 隐藏窗口菜单栏
+    mainWindow.setMenuBarVisibility(false);
 
     // 加载应用的主页面
     mainWindow.loadFile(path.join(projectRoot, 'html', 'index.html'));
@@ -35,6 +39,11 @@ function createWindow() {
 
 // 当 Electron 完成初始化并准备创建浏览器窗口时调用此方法
 app.whenReady().then(() => {
+    // 去掉默认应用菜单（macOS 保留系统级菜单）
+    if (process.platform !== 'darwin') {
+        Menu.setApplicationMenu(null);
+    }
+
     // 注册 IPC 处理器
     registerIPCHandlers();
     

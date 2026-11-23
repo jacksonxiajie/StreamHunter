@@ -4,7 +4,7 @@
 >
 > 状态说明：✅ 已实现并验证 / ⚠️ 部分实现（见备注）/ ❌ 未实现。
 > 核对范围：`src/crawlers/*`、`src/app.js`、`src/main/ipc-handlers.js`、`html/index.html`、`css/player.css`、`lib/*`。
-> 最近核对与更新：2026-11-21。
+> 最近核对与更新：2026-11-22。
 
 ## 1、检索功能（基线第 5 节「自主检索可用网络视频资源地址」）
 
@@ -16,20 +16,47 @@
 - ✅ Google 测试视频源仅保留在浏览器降级模式 `searchVideoResources`，Electron 模式不走该分支
 - ✅ `parsePlayUrl` 支持苹果CMS `$$$` 多播放源分隔符（此前仅支持 `+`，曾导致 0 条命中）
 
-### 聚合检索来源（2026-11-21 复测，`ac=list` 实测计数）
+### 聚合检索来源（2026-11-22 探活：`npm run test:sources`，关键词「狂飙」）
 
-| 支线 | 配置位置 | 状态 | 实测 |
-|------|----------|------|------|
-| 光速资源 | `cms-api.js` resources | ✅ 可达 | 118926 条，约 2.0s |
-| 速播资源 | `cms-api.js` resources | ✅ 可达 | 118853 条，约 2.0s |
-| 360资源 | `cms-api.js` resources | ✅ 可达 | 75542 条，约 0.9s |
-| 量子资源 | `cms-api.js` resources | ❌ 本机不可达 | ECONNABORTED，留作换网备用 |
-| 红牛资源 | `cms-api.js` resources | ❌ 本机不可达 | ECONNRESET，留作换网备用 |
-| 速播站点（HTML） | `site-html.js` sites | ✅ 可达 | 命中 2 条真实 m3u8，5.1s |
+| 采集接口 | 地址（`cms-api.js` resources） | 实测 |
+|----------|-------------------------------|------|
+| 速播资源 | suboziyuan.com | ✅ 20 条 / 1.5s |
+| 360资源 | 360zy.com | ✅ 20 条 / 1.0s |
+| 豪华资源 | hhzyapi.com | ✅ 20 条 / 1.6s |
+| 金鹰资源 | jinyingzy.com | ✅ 20 条 / 2.3s |
+| 最大资源 | api.zuidapi.com | ✅ 20 条 / 4.7s（忽略 `wd` 返回最近更新，靠标题过滤兜住） |
+| 魔都资源 | www.mdzyapi.com | ✅ 15 条 / 1.4s |
+| 非凡资源 | api.ffzyapi.com | ✅ 13 条 / 1.4s（镜像 ffzy5.tv 0.4s，列为备用） |
+| 百度云资源 | api.apibdzy.com | ✅ 10 条 / 2.8s |
+| U酷资源 | api.ukuapi88.com | ✅ 6 条 / 1.0s |
+| 速播站点（HTML） | `site-html.js` sites | ✅ 2 条真实 m3u8，约 5s |
 
-- 原基线列出的「银河 / 最大 / 极速 / 猛虎 / 天空 / 新浪 / 金鹰」经验证均已失效（域名不存在 / 403 / 返回 HTML），已从配置移除
+本轮共探活 55 个公开 `provide/vod` 接口，并对其中 26 个换 `Referer`/UA 复测；除上表 9 个外均不可用，原因分布为 403 拒绝、连接重置、超时、以及接口明确返回「暂不支持搜索 / 禁关键词搜索」（天涯、丫丫、牛牛、茅台）。失效名单已写在 `cms-api.js` 构造函数注释中备用。
+
+可播放性抽检（`唐探1900`，逐源首集地址实拉）：9 个源返回的地址全部是 `index.m3u8` 真实 HLS 播放列表（200/206，`application/vnd.apple.mpegURL`），无 HTML 播放页冒充；仅 最大/百度云 的个别 CDN 节点偶发超时。
+
+### 检索覆盖改造（2026-11-22）
+
+- ✅ 每轮并发检索全部已配置接口（9 个 CMS + HTML 站点），任一源命中不会提前停止；单源整体预算 `sourceBudget = 12s`（`withBudget`），慢源到点弃用而不拖住整轮
+- ✅ 单源返回条数 `limit` 8 → 20（聚合器 `perSourceLimit`），结果上限 `maxResults` 40 → 60
+- ✅ 请求形态顺序改为 plain → at/json → at/xml（实测所有可用源均为 plain 命中，旧顺序每源多付一次失败往返）
+- ✅ 新增 `aggregator.searchWithMeta()` 与 `cms.searchDetail()`，返回每源命中数/耗时/失败原因；`ipc-handlers` 透出 `meta`，搜索栏统计行显示「本轮检索 N 个采集接口（M 个有结果，共 X 条）+ 站点 Y 条｜合并后可切换线路 Z 条｜耗时」
+- ✅ `test/test-cms-sources.js`（`npm run test:sources [关键词]`）为常驻探活脚本：检查已配置接口是否失效，并报告备用池里哪些地址已恢复可补进配置
+
+同一批关键词的改造前后实测（旧=5 源/limit8，新=9 源/limit20）：
+
+| 关键词 | 改造前 | 改造后 |
+|--------|--------|--------|
+| 狂飙 | 2/5 源有结果 → 28 个资源 / 39 条线路（8.1s） | 9/9 源 → 47 个资源 / 123 条线路（6.3s） |
+| 唐探1900 | 1/5 源 → 3 个资源 / 3 条线路（10.2s） | 9/9 源 → 3 个资源 / 10 条线路，主卡片 8 源可切换（5.4s） |
+| 庆余年 | 2/5 源 → 8 个资源 / 11 条线路（8.0s） | 9/9 源 → 12 个资源 / 43 条线路（5.5s） |
+
+- 说明：单部影片的**资源卡片数**不会随源数线性增长——同一部片在各采集站是同一标题，会被 `mergeByTitle` 合并成一张卡片，多站的线路变成卡片内的「切换视频源」（基线第 5 节要求），因此要看**线路数**而非卡片数；卡片右上角的「N 源」即该片的可切换线路数
+- 严格标题过滤保留：被丢弃的都是 最大资源 忽略 `wd` 返回的最近更新噪声（两京十五日/德甲解说等），无正片被误杀
+
+- 基线曾点名的采集源里，本轮复测结果：最大（api.zuidapi.com）已恢复可用并已列入配置；量子（cj.lziapi.com）、极速（jszyapi.com 返回 403）、天空（tiankongapi 超时/返回 HTML）仍不可用；银河、猛虎 未能找到可访问的接口域名
 - 原「大米星球」（ECONNRESET）与「茶狐杯」（ENOTFOUND）站点已失效，HTML 支线换为速播资源站 `suboziyuan.com`
-- 稳定性处理：站点级不可达（`isDead`）立即跳过，不再尝试其他 URL 形态；搜索接口被按 IP 限流（`isThrottled`，返回"服务器繁忙，请稍后搜索"）时延时 2s 重试一次；单请求超时 12s→8s；HTML 支线整体由 `withDeadline(12s)` 保护，超时弃用其结果但不阻塞 CMS 结果返回
+- 稳定性处理：站点级不可达（`isDead`）立即跳过，不再尝试其他 URL 形态；搜索接口被按 IP 限流（`isThrottled`，返回"服务器繁忙，请稍后搜索"）时延时 2s 重试一次；单请求超时 12s→8s，单源整体预算 12s；HTML 支线单独 12s 截止，超时弃用其结果但不阻塞 CMS 结果返回
 - 兼容速播站两种伪静态：`/voddetail/{id}.html`（播放页含 `player_aaaa`）与 `/index.php/vod/detail/id/{id}.html`（播放页反爬，改由详情页内嵌 m3u8 兜底）
 
 ## 2、分辨率与格式支持
@@ -69,12 +96,14 @@
 ## 5、系统功能与 UI 设计
 
 - ✅ 双视图 + Flex 视口自适应，窗口最大化后无页面级滚动条（实测 `scrollHeight == clientHeight`）
-- ✅ 搜索耗时 8~10s（原 36s）；HTML 支线单独 5.1s
+- ✅ 搜索耗时 5~6s（改造前 8~10s，最早 36s）；HTML 支线单独 5.1s
 - ✅ 修复 `.loading` 默认 `display: inline-block` 导致转圈常显（改为 `none`，由 `setLoading` 切换）
 - ✅ 搜索视图 / 播放视图互斥切换（`#searchView` / `#playerView`，`backBtn` 返回并保留列表状态）
 - ✅ 结果区宫格自适应（`repeat(auto-fill, minmax(240px, 1fr))`）
 - ✅ 上下 1:9：`.search-section` 固定高度 + `.results-area` `flex:1`，为近似上下分区（非严格比例）；用户 2026-11-21 确认按"效果达标"计为完成
-- ✅ 上中下 9:1:4：`.player-section` `flex:1` + `.player-bottom` 固定不缩放，为近似布局（非严格数值比例）；同上口径计为完成
+- ✅ 左右 9:2：`.player-view` 横排，`.player-section` `flex:9` + `.player-sidebar` `flex:2`（侧栏 min 200px / max 320px），左侧播放器铺满高度；侧栏自上而下依次为返回按钮、片名、播放源、选集，自定义播放控制区保持隐藏（2026-11-23 完成，1200×800 实测侧栏 205px、播放器 766px 高，选集 2 列内部滚动）
+- ✅ 侧栏头部 1:9 同行：`.sidebar-head` 用 `grid-template-columns: 1fr 9fr`，返回按钮收为箭头方形按钮（title 提示"返回搜索"），片名单行省略并设 `title` 悬浮显示全名，清晰度徽标紧随其下；实测 19px : 173px ≈ 1:9.1
+- ✅ 主界面去菜单栏与滚动条：`Menu.setApplicationMenu(null)` + `autoHideMenuBar`；搜索页 `.results-area` 隐藏滚动条并压缩间距，1200×800 实测 `scrollHeight == clientHeight`、无溢出
 - ✅ 搜索按钮"动图背景"：按钮背景保持纯色，搜索中显示内置 `loading` 旋转动画（`spin` keyframes），实现方式与描述不同但效果等价；同上口径计为完成
 
 ## 6、打包与体积优化（2026-11-21）
@@ -95,9 +124,15 @@
 
 验证：asar 列表已无 `test/`、`doc/`、`*.md`、`node_modules\dashjs`、`node_modules\hls.js`；`lib\hls.min.js` 与 `lib\dash.all.min.js` 仍在包内；`node_modules` 只剩 axios + cheerio；启动 `dist\win-unpacked\WebPlayer.exe` 后主/渲染共 4 个进程均 `Responding=True` 且输出"IPC 处理器已注册"。
 
+### 2026-11-22 重新打包（纳入 9 个采集接口与检索覆盖统计）
+
+- `npm run build:win` 退出正常：`app.asar` 9,757,225 → 9,762,966 B（+5.7 KB），`dist\WebPlayer 1.0.0.exe` 71,146,634 → 71,147,507 B（+0.9 KB）
+- 包内校验：9 个新接口域名（`suboziyuan` / `360zy` / `hhzyapi` / `jinyingzy` / `api.zuidapi` / `mdzyapi` / `ffzyapi` / `apibdzy` / `ukuapi88`）与 `sourceBudget` 均在 asar 中命中；`_tmp-*` 临时脚本残留 0 次，`test/`、`doc/`、`*.md` 仍被排除
+
 ## 7、仍需持续维护
 
-- 资源站域名失效是常态，`cms-api.js` 的 `resources` 与 `site-html.js` 的 `sites` 需按可访问情况增删。
+- 资源站域名失效是常态：定期跑 `npm run test:sources`，按输出把失效项从 `cms-api.js` 的 `resources` 移除、把恢复的备用项补进来；`site-html.js` 的 `sites` 同理。
+- 多数采集站已把 `wd` 关键词搜索改为授权功能（403 / 禁搜索），公开可用的接口数量会持续波动。
 - 采集接口不提供分辨率字段，画质筛选精度受片名标注影响；播放后实测可回写修正，但筛选发生在播放前，无法完全避免。
-- 光速等站搜索接口按 IP 限流，已加 2s 重试一次；若需更高吞吐可改为串行 + 请求间隔。
+- 部分站搜索接口按 IP 限流（返回"服务器繁忙，请稍后搜索"），已加 2s 重试一次；若需更高吞吐可改为串行 + 请求间隔。
 - 界面比例（1:9、9:1:4）与搜索按钮动画均为近似实现，已按用户"效果达标即完成"口径验收；若后续要严格满足数值比例，需改为固定比例容器并处理极端窗口尺寸下的可用性。

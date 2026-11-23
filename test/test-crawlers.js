@@ -8,10 +8,11 @@ const keywords = process.argv[2] ? [process.argv[2]] : ['流浪地球', '庆余�
     for (const kw of keywords) {
         console.log('\n==================== 搜索:', kw, '====================');
         try {
-            const results = await agg.search(kw);
-            console.log(`共 ${results.length} 条结果`);
+            const { items: results, meta } = await agg.searchWithMeta(kw);
+            console.log(`共 ${results.length} 条资源 / ${meta.lines} 条可切换线路`);
             results.slice(0, 8).forEach((it, i) => {
-                console.log(`#${i} [${it.source}] ${it.title} | ${it.type} | 集数=${(it.episodes && it.episodes.length) || 1}`);
+                const srcs = (it.sources || []).map(s => s.name).join(',');
+                console.log(`#${i} [${it.source}] ${it.title} | ${it.type} | 集数=${(it.episodes && it.episodes.length) || 1} | 源 ${(it.sources || []).length}: ${srcs}`);
                 console.log(`    ${it.url}`);
             });
         } catch (e) {

@@ -10,6 +10,8 @@ const cheerio = require('cheerio');
 class CmsApiCrawler {
     constructor() {
         this.timeout = 8000;
+        // 单个源的整体预算（含多形态重试），到点即弃用该源，避免慢源拖住整轮搜索
+        this.sourceBudget = 12000;
 
         this.headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -18,35 +20,78 @@ class CmsApiCrawler {
         };
 
         // 公开的资源采集接口（每个会自动尝试 JSON，失败回退 XML）
-        // 2026-11 实测：光速 / 速播 / 360 可达；量子 / 红牛 在本机网络下超时，保留为换网备用源。
-        // 资源站域名经常失效/换址，需按可访问情况维护。
+        // 2026-11-22 实测：探测 55 个公开接口，下列 9 个 ac=videolist 关键词搜索可用（括号内为单次耗时）。
+        // 资源站域名经常失效/换址，需按可访问情况维护；复测脚本见 doc/feature-status.md。
         this.resources = [
-            { name: '光速资源', api: 'https://api.guangsuapi.com/api.php/provide/vod' },
-            { name: '速播资源', api: 'https://suboziyuan.com/api.php/provide/vod' },
-            { name: '360资源', api: 'https://360zy.com/api.php/provide/vod' },
-            { name: '量子资源', api: 'https://cj.lziapi.com/api.php/provide/vod' },
-            { name: '红牛资源', api: 'https://www.hongniuzy2.com/api.php/provide/vod' },
+            { name: '速播资源', api: 'https://suboziyuan.com/api.php/provide/vod' },      // 20条/1.4s
+            { name: '360资源', api: 'https://360zy.com/api.php/provide/vod' },            // 20条/1.6s
+            { name: '豪华资源', api: 'https://hhzyapi.com/api.php/provide/vod' },          // 20条/2.2s
+            { name: '金鹰资源', api: 'https://jinyingzy.com/api.php/provide/vod' },         // 20条/3.2s
+            { name: '最大资源', api: 'https://api.zuidapi.com/api.php/provide/vod' },       // 20条/1.7s，忽略 wd 返回最新，靠标题过滤
+            { name: '魔都资源', api: 'https://www.mdzyapi.com/api.php/provide/vod' },       // 15条/1.1s
+            { name: '非凡资源', api: 'https://api.ffzyapi.com/api.php/provide/vod' },       // 13条/1.0s
+            { name: '百度云资源', api: 'https://api.apibdzy.com/api.php/provide/vod' },     // 10条/2.0s
+            { name: 'U酷资源', api: 'https://api.ukuapi88.com/api.php/provide/vod' },       // 6条/1.2s
         ];
+
+        // 本机网络下不可用，留作换网/日后复测备用（不进 resources，免得每轮白等）：
+        // 光速 api.guangsuapi.com(搜索 403) / 量子 cj.lziapi.com / 红牛 hongniu2 / 索尼 suoniapi
+        // 暴风 bfzyapi / 天空 tiankongapi / 电影天堂 dyttzyapi / 如意 rycjapi / iKun ikunzyapi(连接重置)
+        // 天涯 tyyszy、丫丫 yayazy、牛牛 niuniuzy、茅台 maotaizy（接口明确返回"暂不支持搜索/禁关键词搜索"）
     }
 
     /**
-     * 并发查询所有资源接口
+     * 并发查询所有资源接口（不串行、不"拿到一个就停"）
      * @param {string} keyword 搜索关键词
      * @param {number} limit 每个资源最多返回条数
      */
-    async search(keyword, limit = 8) {
-        const tasks = this.resources.map(res => this.searchOne(res, keyword, limit));
-        const groups = await Promise.all(tasks);
+    async search(keyword, limit = 20) {
+        const { items } = await this.searchDetail(keyword, limit);
+        return items;
+    }
+
+    /**
+     * 同 search，但额外返回每个源的命中数/耗时/失败原因，供上层做"检索覆盖"展示。
+     * @returns {Promise<{items: Array, stats: Array, elapsed: number}>}
+     */
+    async searchDetail(keyword, limit = 20) {
+        const started = Date.now();
+        const stats = [];
+        const groups = await Promise.all(this.resources.map(async (res, idx) => {
+            const t0 = Date.now();
+            let items = [];
+            let err = '';
+            try {
+                items = await this.withBudget(this.searchOne(res, keyword, limit), res.name);
+            } catch (e) {
+                err = e.message;
+            }
+            stats[idx] = { name: res.name, count: items.length, ms: Date.now() - t0, err };
+            return items;
+        }));
         // 交错合并，避免某个源霸榜
-        return this.roundRobin(groups);
+        return { items: this.roundRobin(groups), stats, elapsed: Date.now() - started };
+    }
+
+    /** 单源整体超时：慢源到点弃用，不影响其他源已拿到的结果 */
+    withBudget(promise, label) {
+        let timer;
+        const deadline = new Promise(resolve => {
+            timer = setTimeout(() => {
+                console.log(`[CMS:${label}] 超出 ${this.sourceBudget}ms 预算，本轮弃用`);
+                resolve([]);
+            }, this.sourceBudget);
+        });
+        return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
     }
 
     async searchOne(res, keyword, limit) {
         const wd = encodeURIComponent(keyword);
+        // 形态顺序按实测调整：已配置的几个源都用 plain(`api?ac=videolist`) 命中，
+        // 先试 at/json 对它们只会多一次失败往返（光速/360/最大/百度/非凡 plain 才通）。
         const urls = [
-            // 先 JSON（多数站点支持），再 XML 兜底
-            `${res.api}/at/json/?ac=videolist&wd=${wd}&limit=${limit}`,
             `${res.api}?ac=videolist&wd=${wd}&limit=${limit}`,
+            `${res.api}/at/json/?ac=videolist&wd=${wd}&limit=${limit}`,
             `${res.api}/at/xml/?ac=videolist&wd=${wd}&limit=${limit}`,
         ];
         for (const url of urls) {

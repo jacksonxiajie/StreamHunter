@@ -48,8 +48,8 @@ body {
 .header {
     text-align: center;
     color: white;
-    margin-bottom: 15px;
-    padding: 10px 0;
+    margin-bottom: 10px;
+    padding: 4px 0;
     flex-shrink: 0;
 }
 
@@ -66,7 +66,7 @@ body {
 
 /* ===================== 搜索区域 ===================== */
 .search-section {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     flex-shrink: 0;
 }
 
@@ -170,13 +170,13 @@ body {
     padding: 4px;
 }
 
-.results-area::-webkit-scrollbar {
-    width: 8px;
+/* 内容超出时仍可滚动，但不显示滚动条，界面更干净 */
+.results-area {
+    scrollbar-width: none;
 }
 
-.results-area::-webkit-scrollbar-thumb {
-    background: rgba(102, 126, 234, 0.35);
-    border-radius: 4px;
+.results-area::-webkit-scrollbar {
+    display: none;
 }
 
 /* 使用说明 */
@@ -187,7 +187,7 @@ body {
 
 .section-title {
     font-size: 1.5rem;
-    margin-bottom: 20px;
+    margin-bottom: 14px;
     color: var(--text-color);
     border-left: 4px solid var(--primary-color);
     padding-left: 15px;
@@ -196,18 +196,17 @@ body {
 .info-content {
     background: var(--card-bg);
     border-radius: 8px;
-    padding: 20px;
+    padding: 16px 20px;
     box-shadow: var(--shadow);
 }
 
 .info-content ul {
     list-style: none;
-    margin: 15px 0;
+    margin: 10px 0;
 }
 
 .info-content li {
-    padding: 8px 0;
-    padding-left: 25px;
+    padding: 6px 0 6px 25px;
     position: relative;
 }
 
@@ -220,8 +219,8 @@ body {
 }
 
 .tip {
-    margin-top: 15px;
-    padding: 12px;
+    margin-top: 12px;
+    padding: 10px 12px;
     background: rgba(102, 126, 234, 0.1);
     border-radius: 6px;
     border-left: 3px solid var(--primary-color);
@@ -282,16 +281,37 @@ body {
 }
 
 /* ===================== 播放视图 ===================== */
-.player-topbar {
-    flex-shrink: 0;
+/* 左右 9:2 布局：左侧视频播放区，右侧视频选择区 */
+.player-view {
+    padding: 16px clamp(16px, 2.5vw, 32px) 18px;
+    flex-direction: row;
+    gap: 12px;
+}
+
+/* 右侧选择区：返回 → 片名 → 播放源 → 选集 自上而下 */
+.player-sidebar {
+    flex: 2 1 0;
+    min-width: 200px;
+    max-width: 320px;
+    min-height: 0;
     display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+}
+
+/* 返回按钮与片名 1:9 同行布局，清晰度徽标跟在片名下方 */
+.sidebar-head {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr 9fr;
     align-items: center;
-    gap: 16px;
-    margin-bottom: 12px;
+    gap: 6px 8px;
 }
 
 .back-btn {
-    padding: 8px 16px;
+    width: 100%;
+    padding: 6px 0;
     background: rgba(255, 255, 255, 0.9);
     border: none;
     border-radius: 8px;
@@ -300,9 +320,8 @@ body {
     color: var(--text-color);
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
     transition: all 0.3s;
-    flex-shrink: 0;
 }
 
 .back-btn:hover {
@@ -311,25 +330,27 @@ body {
 }
 
 .now-playing {
+    min-width: 0;
     color: white;
-    font-size: 1.1rem;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 /* 实测清晰度徽标 */
 .live-quality {
-    margin-left: auto;
-    padding: 4px 10px;
+    grid-column: 2;
+    justify-self: start;
+    padding: 2px 10px;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.9);
     color: var(--primary-color);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
-    flex-shrink: 0;
 }
 
 .live-quality:empty {
@@ -338,21 +359,20 @@ body {
 
 /* 操作提示（切源等） */
 .notice-message {
-    align-self: flex-start;
+    align-self: stretch;
     background: rgba(102, 126, 234, 0.95);
     color: #fff;
-    padding: 8px 14px;
+    padding: 6px 10px;
     border-radius: 6px;
-    font-size: 13px;
-    margin-bottom: 10px;
+    font-size: 12px;
     flex-shrink: 0;
 }
 
-/* 播放器：自适应剩余高度 */
+/* 播放器：占左侧 9 份宽度，铺满可视高度 */
 .player-section {
-    flex: 1;
-    min-height: 0;
-    margin-bottom: 12px;
+    flex: 9 1 0;
+    min-width: 0;
+    display: flex;
 }
 
 .player-wrapper {
@@ -360,6 +380,7 @@ body {
     border-radius: 12px;
     overflow: hidden;
     box-shadow: var(--shadow-lg);
+    width: 100%;
     height: 100%;
     position: relative;
 }
@@ -372,12 +393,9 @@ body {
     background: #000;
 }
 
-.player-bottom {
-    flex-shrink: 0;
-}
-
-/* 播放控制区 */
+/* 播放控制区：原生 video controls 已覆盖，暂时隐藏 */
 .player-controls {
+    display: none;
     background: var(--card-bg);
     border-radius: 12px;
     padding: 14px 20px;
@@ -537,34 +555,56 @@ body {
     border: none;
 }
 
-/* 播放源切换区 */
+/* 播放源切换区：侧栏内上下排布，源多时内部滚动 */
 .source-section {
-    margin-bottom: 12px;
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: 30%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     background: var(--card-bg);
     border-radius: 12px;
-    padding: 12px 16px;
+    padding: 10px 12px;
     box-shadow: var(--shadow);
 }
 
 .source-title {
-    font-size: 14px;
+    flex-shrink: 0;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--text-secondary);
-    margin-bottom: 10px;
+    white-space: nowrap;
 }
 
 .source-list {
+    flex: 1 1 auto;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-content: flex-start;
+    gap: 6px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.source-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.source-list::-webkit-scrollbar-thumb {
+    background: rgba(102, 126, 234, 0.35);
+    border-radius: 3px;
 }
 
 .source-btn {
-    padding: 6px 14px;
+    flex-shrink: 0;
+    padding: 5px 10px;
     border: 1px solid var(--border-color);
     border-radius: 6px;
     background: white;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 12px;
     color: var(--text-color);
     transition: all 0.2s;
 }
@@ -580,37 +620,69 @@ body {
     border-color: var(--primary-color);
 }
 
-/* 集数选择区 */
+/* 集数选择区：占满侧栏剩余高度，标题固定、列表滚动 */
 .episode-section {
-    margin-top: 12px;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background: var(--card-bg);
     border-radius: 12px;
-    padding: 12px 16px;
+    padding: 12px;
     box-shadow: var(--shadow);
-    max-height: 200px;
-    overflow-y: auto;
+    overflow: hidden;
 }
 
-.episode-title {
-    font-size: 14px;
-    color: var(--text-secondary);
+.episode-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
     margin-bottom: 10px;
 }
 
-/* 集数按 6 列矩阵排列，超出行数时区内纵向自适应拉伸 */
+.episode-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-color);
+}
+
+.episode-count {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* 侧栏内集数按 2 列矩阵排列，集多时区内纵向滚动 */
 .episode-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    grid-auto-rows: minmax(40px, auto);
+    align-content: start;
     gap: 8px;
+    padding-right: 4px;
+    scrollbar-width: thin;
+}
+
+.episode-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.episode-list::-webkit-scrollbar-thumb {
+    background: rgba(102, 126, 234, 0.35);
+    border-radius: 4px;
 }
 
 .episode-btn {
-    padding: 6px 4px;
+    padding: 10px 6px;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: 8px;
     background: white;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--text-color);
     transition: all 0.2s;
     overflow: hidden;
@@ -661,6 +733,25 @@ body {
 }
 
 /* ===================== 响应式 ===================== */
+/* 窄窗口：左右布局改为上下，侧栏移到底部 */
+@media (max-width: 900px) {
+    .player-view {
+        flex-direction: column;
+    }
+
+    .player-section {
+        flex: 1 1 auto;
+        width: 100%;
+    }
+
+    .player-sidebar {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: none;
+        max-height: 45vh;
+    }
+}
+
 @media (max-width: 768px) {
     .header h1 {
         font-size: 1.6rem;
@@ -683,12 +774,35 @@ body {
         width: 70px;
     }
 
-    /* 窄屏下集数矩阵降为 4 列，避免按钮过窄不可点 */
+    /* 窄屏下集数按钮收窄，保证每行仍能放下多集 */
     .episode-list {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+        grid-auto-rows: minmax(38px, auto);
+    }
+
+    .episode-btn {
+        padding: 8px 4px;
+        font-size: 13px;
+    }
+
+    .source-section {
+        padding: 8px 12px;
+        gap: 8px;
     }
 
     .resource-list {
         grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    }
+}
+
+/* 矮窗口：压缩选集区留白，优先保证播放区高度 */
+@media (max-height: 680px) {
+    .source-section {
+        max-height: 34%;
+    }
+
+    .episode-btn {
+        padding: 7px 4px;
+        font-size: 13px;
     }
 }

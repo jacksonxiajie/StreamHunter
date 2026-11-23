@@ -18,8 +18,11 @@ function registerIPCHandlers() {
 
             // 1) 优先走采集爬虫（CMS接口 + 站点网页），拿国内影视真实 m3u8
             let results = [];
+            let meta = null;
             try {
-                results = await aggregator.search(keyword);
+                const r = await aggregator.searchWithMeta(keyword);
+                results = r.items;
+                meta = r.meta;
             } catch (e) {
                 console.error('爬虫搜索异常:', e.message);
                 results = [];
@@ -38,7 +41,10 @@ function registerIPCHandlers() {
             return {
                 success: true,
                 data: results,
-                message: `检索到 ${results.length} 个可播放资源（采集接口 + 站点解析）`
+                meta: meta,
+                message: `检索到 ${results.length} 个可播放资源` + (meta
+                    ? `（${meta.cmsResponded}/${meta.cmsSources} 个采集接口有结果，共 ${meta.lines} 条可切换线路）`
+                    : '（采集接口 + 站点解析）')
             };
 
         } catch (error) {

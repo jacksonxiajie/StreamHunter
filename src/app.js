@@ -35,6 +35,7 @@ class WebPlayer {
         this.nowPlayingTitle = document.getElementById('nowPlayingTitle');
         this.episodeSection = document.getElementById('episodeSection');
         this.episodeList = document.getElementById('episodeList');
+        this.episodeCount = document.getElementById('episodeCount');
 
         // 搜索相关
         this.searchInput = document.getElementById('searchInput');
@@ -54,6 +55,7 @@ class WebPlayer {
         // 画质筛选与结果统计
         this.qualityFilter = document.getElementById('qualityFilter');
         this.searchMeta = document.getElementById('searchMeta');
+        this.lastMeta = null; // 本轮采集覆盖情况（仅 Electron 爬虫路径有值）
 
         // 播放源切换与实时清晰度
         this.sourceSection = document.getElementById('sourceSection');
@@ -139,6 +141,7 @@ class WebPlayer {
 
         // 显示加载状态
         this.setLoading(true);
+        this.lastMeta = null;
 
         try {
             // 使用 Electron API 或浏览器模式搜索
@@ -149,6 +152,7 @@ class WebPlayer {
                 const response = await window.electronAPI.searchVideos(query);
                 if (response.success) {
                     results = response.data;
+                    this.lastMeta = response.meta || null;
                 } else {
                     throw new Error(response.message);
                 }
@@ -248,9 +252,16 @@ class WebPlayer {
 
     updateSearchMeta(total, shown, min) {
         const need = { 2: '720P', 3: '1080P', 4: '4K' }[min];
-        this.searchMeta.textContent = !need || shown === total
+        const base = !need || shown === total
             ? `检索到 ${total} 个资源（已按画质优先排序）`
             : `检索到 ${total} 个资源，其中 ${need} 及以上 ${shown} 个`;
+        // 采集侧覆盖情况：证明本轮是并发跑完所有可用接口，而不是命中一个就停
+        const m = this.lastMeta;
+        const cover = m
+            ? `｜本轮检索 ${m.cmsSources} 个采集接口（${m.cmsResponded} 个有结果，共 ${m.cmsItems} 条）`
+              + ` + 站点解析 ${m.siteItems} 条｜合并后可切换线路 ${m.lines} 条｜耗时 ${(m.elapsed / 1000).toFixed(1)}s`
+            : '';
+        this.searchMeta.textContent = base + cover;
     }
 
     // 搜索视频资源（浏览器模式备用）
@@ -299,6 +310,7 @@ class WebPlayer {
             }];
         this.currentSourceIndex = 0;
         this.nowPlayingTitle.textContent = resource.title;
+        this.nowPlayingTitle.title = resource.title;
         this.liveQuality.textContent = resource.quality && resource.quality !== '自动' ? resource.quality : '';
         this.renderSources();
         this.useSource(0, 0);
@@ -312,7 +324,7 @@ class WebPlayer {
             this.sourceSection.style.display = 'none';
             return;
         }
-        this.sourceSection.style.display = 'block';
+        this.sourceSection.style.display = 'flex';
         this.sources.forEach((src, i) => {
             const btn = document.createElement('button');
             btn.className = 'source-btn' + (i === this.currentSourceIndex ? ' active' : '');
@@ -347,7 +359,8 @@ class WebPlayer {
             this.episodeSection.style.display = 'none';
             return;
         }
-        this.episodeSection.style.display = 'block';
+        this.episodeSection.style.display = 'flex';
+        this.episodeCount.textContent = `共 ${this.episodes.length} 集`;
         this.episodes.forEach((ep, i) => {
             const btn = document.createElement('button');
             btn.className = 'episode-btn';
@@ -700,8 +713,8 @@ class WebPlayer {
         const tip = document.createElement('div');
         tip.className = 'notice-message';
         tip.textContent = message;
-        const topbar = document.querySelector('.player-topbar');
-        if (topbar) topbar.insertAdjacentElement('afterend', tip);
+        const head = document.querySelector('.sidebar-head');
+        if (head) head.insertAdjacentElement('afterend', tip);
         setTimeout(() => tip.remove(), 2600);
     }
 
