@@ -19,6 +19,9 @@
             <section class="search-section">
                 <div class="search-box">
                     <input type="text" id="searchInput" placeholder="搜索电影、电视剧或粘贴视频链接..." class="search-input">
+                    <select id="yearFilter" class="year-select" title="按年份浏览（搜索框为空时生效）">
+                        <!-- 选项由 JS 动态填充：2000 ~ 当前年 -->
+                    </select>
                     <select id="qualityFilter" class="quality-select" title="按分辨率筛选搜索结果">
                         <option value="0">全部画质</option>
                         <option value="2">720P 及以上</option>
@@ -30,7 +33,6 @@
                         <span class="loading" id="searchLoading"></span>
                     </button>
                 </div>
-                <div class="search-meta" id="searchMeta"></div>
             </section>
 
             <div class="results-area">
@@ -53,6 +55,14 @@
 
                 <!-- 搜索结果列表（网格，最大化自适应列数） -->
                 <div class="resource-list" id="resourceList" style="display: none;"></div>
+
+                <!-- 分页栏：位于视频资源显示区最下方，水平居中 -->
+                <div class="year-pager" id="yearPager" style="display: none;">
+                    <button id="prevPageBtn" class="pager-btn">上一页</button>
+                    <span class="pager-info" id="pagerInfo"></span>
+                    <input type="number" id="pagerJump" class="pager-jump" min="1" placeholder="页码" title="输入页码回车跳转">
+                    <button id="nextPageBtn" class="pager-btn">下一页</button>
+                </div>
             </div>
 
             <footer class="footer">
@@ -82,7 +92,6 @@
                         <span class="back-label">返回</span>
                     </button>
                     <span class="now-playing" id="nowPlayingTitle"></span>
-                    <span class="live-quality" id="liveQuality"></span>
                 </div>
 
                 <!-- 播放源切换区（存在多个可播放源时显示） -->

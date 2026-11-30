@@ -44,9 +44,10 @@ class CmsApiCrawler {
      * 并发查询所有资源接口（不串行、不"拿到一个就停"）
      * @param {string} keyword 搜索关键词
      * @param {number} limit 每个资源最多返回条数
+     * @param {object} opts 额外参数：year 按年份过滤、page 分页
      */
-    async search(keyword, limit = 20) {
-        const { items } = await this.searchDetail(keyword, limit);
+    async search(keyword, limit = 20, opts = {}) {
+        const { items } = await this.searchDetail(keyword, limit, opts);
         return items;
     }
 
@@ -54,7 +55,7 @@ class CmsApiCrawler {
      * 同 search，但额外返回每个源的命中数/耗时/失败原因，供上层做"检索覆盖"展示。
      * @returns {Promise<{items: Array, stats: Array, elapsed: number}>}
      */
-    async searchDetail(keyword, limit = 20) {
+    async searchDetail(keyword, limit = 20, opts = {}) {
         const started = Date.now();
         const stats = [];
         const groups = await Promise.all(this.resources.map(async (res, idx) => {
@@ -62,7 +63,7 @@ class CmsApiCrawler {
             let items = [];
             let err = '';
             try {
-                items = await this.withBudget(this.searchOne(res, keyword, limit), res.name);
+                items = await this.withBudget(this.searchOne(res, keyword, limit, opts), res.name);
             } catch (e) {
                 err = e.message;
             }
@@ -85,14 +86,18 @@ class CmsApiCrawler {
         return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
     }
 
-    async searchOne(res, keyword, limit) {
-        const wd = encodeURIComponent(keyword);
+    async searchOne(res, keyword, limit, opts = {}) {
+        const qs = [];
+        if (keyword && keyword.trim()) qs.push(`wd=${encodeURIComponent(keyword.trim())}`);
+        if (opts.year) qs.push(`year=${encodeURIComponent(opts.year)}`);
+        qs.push(`limit=${limit}`);
+        const query = qs.join('&');
         // 形态顺序按实测调整：已配置的几个源都用 plain(`api?ac=videolist`) 命中，
         // 先试 at/json 对它们只会多一次失败往返（光速/360/最大/百度/非凡 plain 才通）。
         const urls = [
-            `${res.api}?ac=videolist&wd=${wd}&limit=${limit}`,
-            `${res.api}/at/json/?ac=videolist&wd=${wd}&limit=${limit}`,
-            `${res.api}/at/xml/?ac=videolist&wd=${wd}&limit=${limit}`,
+            `${res.api}?ac=videolist&${query}`,
+            `${res.api}/at/json/?ac=videolist&${query}`,
+            `${res.api}/at/xml/?ac=videolist&${query}`,
         ];
         for (const url of urls) {
             for (let attempt = 0; attempt < 2; attempt++) {

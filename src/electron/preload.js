@@ -7,7 +7,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     
     // 搜索视频资源
     searchVideos: (keyword) => ipcRenderer.invoke('search-videos', keyword),
-    
+
+    // 按年份检索（空输入自动触发）
+    searchByYear: (year) => ipcRenderer.invoke('search-by-year', year),
+
     // 清理缓存
     clearCache: () => ipcRenderer.invoke('clear-cache'),
     

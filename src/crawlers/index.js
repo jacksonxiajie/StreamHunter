@@ -15,10 +15,11 @@ class VideoSearchAggregator {
 
     /**
      * @param {string} keyword
+     * @param {object} opts { year?: string } 按年份过滤（keyword 为空时生效）
      * @returns {Promise<Array>} 归一化后的资源列表
      */
-    async search(keyword) {
-        const { items } = await this.searchWithMeta(keyword);
+    async search(keyword, opts = {}) {
+        const { items } = await this.searchWithMeta(keyword, opts);
         return items;
     }
 
@@ -27,12 +28,14 @@ class VideoSearchAggregator {
      * 并返回本轮覆盖情况，供界面说明"这次到底查了哪些源、各拿了多少"。
      * @returns {Promise<{items: Array, meta: Object}>}
      */
-    async searchWithMeta(keyword) {
-        const ck = keyword.trim();
+    async searchWithMeta(keyword, opts = {}) {
+        const ck = String(keyword || '').trim();
+        const year = String(opts.year || '').trim();
+        const cacheKey = `${ck}::${year}`;
         const t0 = Date.now();
-        if (this.cache.has(ck)) {
+        if (this.cache.has(cacheKey)) {
             console.log('[聚合器] 命中缓存');
-            return this.cache.get(ck);
+            return this.cache.get(cacheKey);
         }
 
         const results = [];
@@ -40,25 +43,41 @@ class VideoSearchAggregator {
         // CMS 接口与站点网页并行；任一失败不影响另一个（内部已 try/catch）
         // 站点爬虫要抓 MB 级网页，给它加截止时间，避免拖垮整体搜索响应
         const [cmsRes, siteItems] = await Promise.all([
-            this.cms.searchDetail(ck, this.perSourceLimit)
+            this.cms.searchDetail(ck, this.perSourceLimit, { year })
                 .catch(e => { console.error('[聚合器] CMS失败:', e.message); return { items: [], stats: [], elapsed: 0 }; }),
             this.withDeadline(this.site.search(ck), 12000, '站点').catch(e => { console.error('[聚合器] 站点失败:', e.message); return []; }),
         ]);
-        const cmsItems = cmsRes.items;
-        results.push(...cmsItems, ...siteItems);
+        const cmsItems = cmsRes.items || [];
+        results.push(...cmsItems);
+        // 站点爬虫不支持按年份查询，仅在关键词模式下并入结果
+        if (ck) results.push(...siteItems);
 
         const unique = this.mergeByTitle(results);
-        // CMS/站点的 wd 是分词模糊搜索，会返回仅含部分字的无关结果（如搜"嫁金钗"命中"金钗谍影"）；
-        // 这里只保留标题完整包含搜索词的项。
-        const matched = unique.filter(it => this.titleMatches(it.title, ck));
-        // 画质高的排前面（4K > 1080P > 720P > 未知），便于优先看到高清源
-        const sorted = matched.sort((a, b) => (b.qualityRank || 0) - (a.qualityRank || 0));
+        // 关键词模式：只保留标题完整包含搜索词的项；年份模式：按 year 字段二次过滤
+        let matched;
+        if (ck) {
+            matched = unique.filter(it => this.titleMatches(it.title, ck));
+        } else if (year) {
+            matched = unique.filter(it => String(it.year || '').includes(year));
+        } else {
+            matched = unique;
+        }
+        // 年份模式：按年份倒序 + 画质高在前；关键词模式：按画质高在前
+        const sorted = matched.sort((a, b) => {
+            if (!ck && year) {
+                const ya = parseInt(a.year, 10) || 0;
+                const yb = parseInt(b.year, 10) || 0;
+                if (yb !== ya) return yb - ya;
+            }
+            return (b.qualityRank || 0) - (a.qualityRank || 0);
+        });
         const final = sorted.slice(0, this.maxResults);
         // 可切换线路总数：所有资源的名下播放源相加，用于告知用户"合源并未丢弃其他站的同一部片"
         const lines = final.reduce((n, it) => n + ((it.sources || []).length || 1), 0);
         const perSource = cmsRes.stats || [];
         const meta = {
             keyword: ck,
+            year,
             cmsSources: this.cms.resources.length,
             cmsResponded: perSource.filter(s => s.count > 0).length,
             cmsItems: cmsItems.length,
@@ -71,12 +90,12 @@ class VideoSearchAggregator {
             perSource,
         };
 
-        console.log(`[聚合器] "${ck}" ${meta.cmsSources} 个采集接口中 ${meta.cmsResponded} 个有结果：`
+        console.log(`[聚合器] "${ck || year}" ${meta.cmsSources} 个采集接口中 ${meta.cmsResponded} 个有结果：`
             + `CMS ${cmsItems.length} + 站点 ${siteItems.length} → 同名合源 ${unique.length}`
-            + ` → 精确匹配 ${matched.length} → 返回 ${final.length} 个资源/${lines} 条线路（${meta.elapsed}ms）`);
+            + ` → 匹配 ${matched.length} → 返回 ${final.length} 个资源/${lines} 条线路（${meta.elapsed}ms）`);
 
-        this.cache.set(ck, { items: final, meta });
-        setTimeout(() => this.cache.delete(ck), this.cacheTtl);
+        this.cache.set(cacheKey, { items: final, meta });
+        setTimeout(() => this.cache.delete(cacheKey), this.cacheTtl);
         return { items: final, meta };
     }
 

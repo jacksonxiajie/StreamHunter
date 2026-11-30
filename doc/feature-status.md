@@ -105,6 +105,9 @@
 - ✅ 侧栏头部 1:9 同行：`.sidebar-head` 用 `grid-template-columns: 1fr 9fr`，返回按钮收为箭头方形按钮（title 提示"返回搜索"），片名单行省略并设 `title` 悬浮显示全名，清晰度徽标紧随其下；实测 19px : 173px ≈ 1:9.1
 - ✅ 主界面去菜单栏与滚动条：`Menu.setApplicationMenu(null)` + `autoHideMenuBar`；搜索页 `.results-area` 隐藏滚动条并压缩间距，1200×800 实测 `scrollHeight == clientHeight`、无溢出
 - ✅ 搜索按钮"动图背景"：按钮背景保持纯色，搜索中显示内置 `loading` 旋转动画（`spin` keyframes），实现方式与描述不同但效果等价；同上口径计为完成
+- ✅ 空输入按年份自动检索：进入界面即按当前年份（取系统年）调用 `search-by-year` IPC，CMS 接口用 `year=` 参数直查，前端按年份倒序、每年分页 20 条（`yearPageSize=20`），统计行显示"年份 X：共 N 个资源，第 P/TotalPages 页（本页 M 个）"（2026-11-30 完成）
+- ✅ 年份下拉 + 分页控件：搜索栏新增 `yearFilter`（2000~当前年倒序、默认当前年），切换年份即触发 `handleYearBrowse(y, 1)`；结果超过一页时显示分页条（上一页 / 页码输入回车跳转 / 下一页），按钮在首尾页自动 disabled（2026-11-30 完成）
+- ✅ 取消检索统计信息 + 分页栏位置调整：删除搜索栏下方的 `search-meta` 行（及对应 `updateSearchMeta` 方法、`.search-meta` 样式），界面更干净；分页栏从搜索区下方移到 `.results-area` 内部、`.resource-list` 之后，水平居中贴底部（2026-11-30 完成）
 
 ## 6、打包与体积优化（2026-11-21）
 

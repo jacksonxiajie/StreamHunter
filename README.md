@@ -193,59 +193,6 @@ npm run test:sources 狂飙
 ### `/doc` - 文档
 存放项目相关文档
 
-## 💡 开发建议
-
-### 添加真实视频源
-
-当前项目使用模拟数据，您可以修改 `src/ui/app.js` 中的 `searchVideoResources()` 方法来接入真实的视频 API：
-
-```javascript
-async searchVideoResources(query) {
-    // 调用真实的 API
-    const response = await fetch(`https://your-api.com/search?q=${query}`);
-    const data = await response.json();
-    return data.results;
-}
-```
-
-### 推荐接入的 API
-
-1. **TMDB API** - 获取电影/电视剧信息
-2. **YouTube Data API** - 搜索 YouTube 视频
-3. **自建爬虫** - 抓取视频网站资源
-
-### 扩展功能建议
-
-- [ ] 添加视频收藏功能
-- [ ] 支持字幕加载
-- [ ] 支持画中画模式
-- [ ] 添加弹幕功能
-- [ ] 支持视频下载
-- [ ] 观看历史同步
-
-## 🔧 自定义配置
-
-您可以在 `css/player.css` 中修改主题颜色：
-
-```css
-:root {
-    --primary-color: #667eea;      /* 主题色 */
-    --secondary-color: #764ba2;    /* 辅助色 */
-    --bg-color: #f0f2f5;           /* 背景色 */
-    /* ... 更多变量 */
-}
-```
-
-### 关于跨域问题
-
-由于浏览器安全策略，直接打开本地 HTML 文件时可能会遇到以下问题：
-
-1. **视频可以正常播放**（我们使用的 Google 视频源支持跨域）
-2. **如需加载本地视频**，建议：
-   - 使用 VSCode 的 Live Server 插件
-   - 或将文件放到 Web 服务器目录下
-   - 或启动简单的 HTTP 服务器（仅开发测试时使用）
-
 ## 📝 注意事项
 
 1. **跨域问题**：如果加载外部视频源遇到 CORS 错误，需要配置后端代理

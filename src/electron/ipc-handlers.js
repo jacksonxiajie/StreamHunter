@@ -63,6 +63,25 @@ function registerIPCHandlers() {
         return { success: true, message: '缓存已清理' };
     });
 
+    // 按年份检索（空关键词时由前端自动触发）
+    ipcMain.handle('search-by-year', async (event, year) => {
+        try {
+            const y = String(year || '').trim();
+            if (!y) return { success: false, data: [], message: '未指定年份' };
+            console.log('收到年份检索请求:', y);
+            const r = await aggregator.searchWithMeta('', { year: y });
+            return {
+                success: true,
+                data: r.items,
+                meta: r.meta,
+                message: `年份 ${y}：检索到 ${r.items.length} 个资源`
+            };
+        } catch (error) {
+            console.error('年份检索失败:', error);
+            return { success: false, data: [], message: '年份检索失败: ' + error.message };
+        }
+    });
+
     // 获取应用信息
     ipcMain.handle('get-app-info', async () => {
         const { app } = require('electron');

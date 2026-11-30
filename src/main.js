@@ -11,8 +11,8 @@ let mainWindow;
 function createWindow() {
     // 创建浏览器窗口
     mainWindow = new BrowserWindow({
-        width: 1200,
-        height: 800,
+        width: 1600,
+        height: 1000,
         autoHideMenuBar: true,
         webPreferences: {
             preload: path.join(__dirname, 'electron', 'preload.js'),

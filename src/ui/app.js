@@ -12,6 +12,10 @@ class WebPlayer {
         this.allResults = [];
         this.searchHistory = [];
         this.isElectron = navigator.userAgent.toLowerCase().includes('electron');
+        this.currentYear = String(new Date().getFullYear());
+        this.yearPage = 1;
+        this.yearPageSize = 20;
+        this.yearResults = []; // 年份模式缓存的全量结果
 
         console.log(this.isElectron ? '运行在 Electron 环境' : '运行在浏览器环境');
 
@@ -54,13 +58,20 @@ class WebPlayer {
 
         // 画质筛选与结果统计
         this.qualityFilter = document.getElementById('qualityFilter');
-        this.searchMeta = document.getElementById('searchMeta');
-        this.lastMeta = null; // 本轮采集覆盖情况（仅 Electron 爬虫路径有值）
+        this.yearFilter = document.getElementById('yearFilter');
+        this.yearPager = document.getElementById('yearPager');
+        this.prevPageBtn = document.getElementById('prevPageBtn');
+        this.nextPageBtn = document.getElementById('nextPageBtn');
+        this.pagerInfo = document.getElementById('pagerInfo');
+        this.pagerJump = document.getElementById('pagerJump');
+        this.lastMeta = null; // 本轮采集覆盖情况（仅 Electron 爬虫路径有值，已不展示在界面上）
+
+        // 填充年份下拉：2000 ~ 当前年，默认选当前年
+        this.populateYearOptions();
 
         // 播放源切换与实时清晰度
         this.sourceSection = document.getElementById('sourceSection');
         this.sourceList = document.getElementById('sourceList');
-        this.liveQuality = document.getElementById('liveQuality');
 
         // 音量与小窗
         this.volumeBar = document.getElementById('volumeBar');
@@ -74,6 +85,25 @@ class WebPlayer {
             if (e.key === 'Enter') this.handleSearch();
         });
         this.qualityFilter.addEventListener('change', () => this.applyQualityFilter());
+        this.yearFilter.addEventListener('change', (e) => {
+            const y = e.target.value;
+            if (y) this.handleYearBrowse(y, 1);
+        });
+        this.prevPageBtn.addEventListener('click', () => {
+            if (this.yearPage > 1) this.handleYearBrowse(this.currentYear, this.yearPage - 1);
+        });
+        this.nextPageBtn.addEventListener('click', () => {
+            const totalPages = Math.ceil(this.yearResults.length / this.yearPageSize);
+            if (this.yearPage < totalPages) this.handleYearBrowse(this.currentYear, this.yearPage + 1);
+        });
+        this.pagerJump.addEventListener('keypress', (e) => {
+            if (e.key !== 'Enter') return;
+            const p = parseInt(e.target.value, 10);
+            if (!p || p < 1) return;
+            const totalPages = Math.ceil(this.yearResults.length / this.yearPageSize);
+            const clamped = Math.min(Math.max(p, 1), totalPages);
+            this.handleYearBrowse(this.currentYear, clamped);
+        });
 
         // 返回搜索界面
         this.backBtn.addEventListener('click', () => this.backToSearch());
@@ -101,6 +131,9 @@ class WebPlayer {
         document.addEventListener('leavepictureinpicture', () => this.updatePipIcon(false));
 
         this.syncVolumeUI();
+
+        // 首次进入界面：自动按当前年份检索（需求：用户输入为空时按年份自动搜索）
+        this.handleYearBrowse(this.currentYear, 1);
     }
 
     // ===================== 视图切换 =====================
@@ -128,9 +161,9 @@ class WebPlayer {
     async handleSearch() {
         const query = this.searchInput.value.trim();
 
+        // 空输入：按当前年份自动检索（需求：用户输入为空时按年份自动搜索）
         if (!query) {
-            this.showError('请输入搜索内容或视频链接');
-            return;
+            return this.handleYearBrowse(this.currentYear, 1);
         }
 
         // 检查是否是直接的视频链接
@@ -142,6 +175,8 @@ class WebPlayer {
         // 显示加载状态
         this.setLoading(true);
         this.lastMeta = null;
+        this.yearMode = false;
+        this.yearPager.style.display = 'none';
 
         try {
             // 使用 Electron API 或浏览器模式搜索
@@ -180,6 +215,75 @@ class WebPlayer {
         }
     }
 
+    // 按年份浏览（空输入时自动触发，每年分页 20 条）
+    async handleYearBrowse(year, page = 1) {
+        this.currentYear = String(year);
+        this.yearPage = page;
+        this.setLoading(true);
+        this.lastMeta = null;
+        try {
+            let results = [];
+            if (this.isElectron && window.electronAPI && window.electronAPI.searchByYear) {
+                const response = await window.electronAPI.searchByYear(this.currentYear);
+                if (response.success) {
+                    results = response.data;
+                    this.lastMeta = response.meta || null;
+                }
+            }
+            this.yearResults = results;
+            // 按年份倒序（后端已排好），前端再按页切片
+            const start = (this.yearPage - 1) * this.yearPageSize;
+            const pageItems = this.yearResults.slice(start, start + this.yearPageSize);
+            this.displaySearchResults(pageItems, true);
+            // 在搜索栏统计行展示"年份 + 分页"信息
+            if (this.lastMeta) {
+                this.lastMeta = Object.assign({}, this.lastMeta, {
+                    year: this.currentYear,
+                    page: this.yearPage,
+                    pageSize: this.yearPageSize,
+                    total: this.yearResults.length,
+                });
+            }
+            // 同步年份下拉选中项 + 分页控件可见性
+            if (this.yearFilter.value !== this.currentYear) {
+                this.yearFilter.value = this.currentYear;
+            }
+            this.updatePagerUI();
+        } catch (error) {
+            this.displaySearchResults([], true);
+            console.error('Year browse error:', error);
+        } finally {
+            this.setLoading(false);
+        }
+    }
+
+    // 填充年份下拉：2000 ~ 当前年，倒序排列（当前年在最上）
+    populateYearOptions() {
+        const current = new Date().getFullYear();
+        const frag = document.createDocumentFragment();
+        for (let y = current; y >= 2000; y--) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = `${y} 年`;
+            frag.appendChild(opt);
+        }
+        this.yearFilter.appendChild(frag);
+        this.yearFilter.value = this.currentYear;
+    }
+
+    // 更新分页控件可见性与按钮状态
+    updatePagerUI() {
+        const total = this.yearResults.length;
+        const totalPages = Math.max(1, Math.ceil(total / this.yearPageSize));
+        // 仅当总结果超过一页时才显示分页条
+        this.yearPager.style.display = totalPages > 1 ? 'flex' : 'none';
+        this.prevPageBtn.disabled = this.yearPage <= 1;
+        this.nextPageBtn.disabled = this.yearPage >= totalPages;
+        this.pagerInfo.textContent = `第 ${this.yearPage} / ${totalPages} 页`;
+        this.pagerJump.max = totalPages;
+        this.pagerJump.value = '';
+    }
+
     // 检查是否为视频URL
     isVideoUrl(url) {
         const videoExtensions = ['.mp4', '.m3u8', '.webm', '.ogg', '.mov', '.avi'];
@@ -202,14 +306,14 @@ class WebPlayer {
     }
 
     // 显示搜索结果：缓存全量结果，再按当前画质筛选渲染
-    displaySearchResults(results) {
+    displaySearchResults(results, yearMode = false) {
+        this.yearMode = yearMode;
         this.allResults = Array.isArray(results) ? results : [];
 
         if (this.allResults.length === 0) {
             this.resourceList.style.display = 'none';
             this.infoSection.style.display = 'block';
-            this.searchMeta.textContent = '';
-            this.showError('未找到相关资源，请尝试其他关键词');
+            this.showError(yearMode ? `年份 ${this.currentYear} 暂无资源` : '未找到相关资源，请尝试其他关键词');
             return;
         }
         this.applyQualityFilter();
@@ -228,7 +332,6 @@ class WebPlayer {
 
         if (list.length === 0) {
             this.resourceList.innerHTML = `<div class="no-results">当前画质条件下无结果（共 ${this.allResults.length} 条其他画质资源，可切回“全部画质”）</div>`;
-            this.updateSearchMeta(this.allResults.length, 0, min);
             return;
         }
 
@@ -247,21 +350,6 @@ class WebPlayer {
             item.addEventListener('click', () => this.selectResource(result));
             this.resourceList.appendChild(item);
         });
-        this.updateSearchMeta(this.allResults.length, list.length, min);
-    }
-
-    updateSearchMeta(total, shown, min) {
-        const need = { 2: '720P', 3: '1080P', 4: '4K' }[min];
-        const base = !need || shown === total
-            ? `检索到 ${total} 个资源（已按画质优先排序）`
-            : `检索到 ${total} 个资源，其中 ${need} 及以上 ${shown} 个`;
-        // 采集侧覆盖情况：证明本轮是并发跑完所有可用接口，而不是命中一个就停
-        const m = this.lastMeta;
-        const cover = m
-            ? `｜本轮检索 ${m.cmsSources} 个采集接口（${m.cmsResponded} 个有结果，共 ${m.cmsItems} 条）`
-              + ` + 站点解析 ${m.siteItems} 条｜合并后可切换线路 ${m.lines} 条｜耗时 ${(m.elapsed / 1000).toFixed(1)}s`
-            : '';
-        this.searchMeta.textContent = base + cover;
     }
 
     // 搜索视频资源（浏览器模式备用）
@@ -311,7 +399,6 @@ class WebPlayer {
         this.currentSourceIndex = 0;
         this.nowPlayingTitle.textContent = resource.title;
         this.nowPlayingTitle.title = resource.title;
-        this.liveQuality.textContent = resource.quality && resource.quality !== '自动' ? resource.quality : '';
         this.renderSources();
         this.useSource(0, 0);
         this.switchToPlayerView();
@@ -501,14 +588,13 @@ class WebPlayer {
         this.reportResolution(maxH);
     }
 
-    /** 将流真实分辨率映射为清晰度徽标（自适应流按峰值标），并回写到结果供画质筛选复用 */
+    /** 将流真实分辨率映射为画质 rank，并回写到结果供画质筛选复用（不再展示徽标） */
     reportResolution(height) {
-        if (!height || !this.liveQuality) return;
+        if (!height) return;
         const label = height >= 2000 ? '4K'
             : height >= 1000 ? '1080P'
             : height >= 700 ? '720P'
             : height >= 400 ? '480P' : `${height}P`;
-        this.liveQuality.textContent = label;
 
         // 采集站普遍不标注分辨率，用实测值修正当前资源（rank: 4K=4/1080P=3/720P=2）
         const rank = { '4K': 4, '1080P': 3, '720P': 2, '480P': 1 }[label] || 0;
