@@ -12,13 +12,14 @@ WebPlayer/
 ├── css/                    # 样式文件目录
 │   └── player.css         # 播放器样式
 ├── src/                    # 源代码文件目录
-│   ├── main/              # Electron 主进程
-│   │   ├── main.js        # 主进程入口
-│   │   ├── preload.js     # 预加载脚本（安全桥接）
-│   │   └── ipc-handlers.js# IPC 处理器
-│   ├── crawlers/          # 影视资源爬虫
-│   ├── app.js             # 核心业务逻辑
-│   └── electron-bridge.js # Electron 桥接脚本
+│   ├── main.js            # Electron 主进程入口（唯一入口）
+│   ├── electron/          # Electron 主进程模块
+│   │   ├── ipc-handlers.js# IPC 处理器
+│   │   └── preload.js     # 预加载脚本（安全桥接）
+│   ├── ui/                # 渲染进程业务
+│   │   ├── app.js         # 核心业务逻辑
+│   │   └── electron-bridge.js # Electron 桥接脚本
+│   └── crawlers/         # 影视资源爬虫
 ├── lib/                    # 本地依赖库目录
 │   └── README.md          # 依赖管理说明
 ├── assets/                 # 资源文件目录
@@ -196,7 +197,7 @@ npm run test:sources 狂飙
 
 ### 添加真实视频源
 
-当前项目使用模拟数据，您可以修改 `src/app.js` 中的 `searchVideoResources()` 方法来接入真实的视频 API：
+当前项目使用模拟数据，您可以修改 `src/ui/app.js` 中的 `searchVideoResources()` 方法来接入真实的视频 API：
 
 ```javascript
 async searchVideoResources(query) {

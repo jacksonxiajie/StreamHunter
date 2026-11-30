@@ -1,9 +1,9 @@
 const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('path');
-const { registerIPCHandlers } = require('./ipc-handlers');
+const { registerIPCHandlers } = require('./electron/ipc-handlers');
 
-// 本文件位于 src/main/，向上两级即项目根目录（html/、assets/ 等静态资源所在处）
-const projectRoot = path.join(__dirname, '..', '..');
+// 本文件位于 src/，向上一级即项目根目录（html/、assets/ 等静态资源所在处）
+const projectRoot = path.join(__dirname, '..');
 
 // 保持对窗口对象的全局引用，防止被垃圾回收
 let mainWindow;
@@ -15,7 +15,7 @@ function createWindow() {
         height: 800,
         autoHideMenuBar: true,
         webPreferences: {
-            preload: path.join(__dirname, 'preload.js'),
+            preload: path.join(__dirname, 'electron', 'preload.js'),
             nodeIntegration: false,
             contextIsolation: true
         },
@@ -46,7 +46,7 @@ app.whenReady().then(() => {
 
     // 注册 IPC 处理器
     registerIPCHandlers();
-    
+
     createWindow();
 
     // 在 macOS 上，当关闭所有窗口时，应用通常会退出
@@ -68,4 +68,3 @@ ipcMain.handle('get-app-version', () => {
     return app.getVersion();
 });
 
-// 可以添加更多的 IPC 处理器

@@ -2,7 +2,7 @@
   "name": "webplayer",
   "version": "1.0.0",
   "description": "基于 Electron 的网络视频播放器",
-  "main": "src/main/main.js",
+  "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
