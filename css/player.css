@@ -298,35 +298,45 @@ body {
     flex-direction: column;
     gap: 10px;
     overflow: hidden;
+    padding: 6px 6px 4px;
 }
 
 /* 返回按钮与片名 1:9 同行布局，清晰度徽标跟在片名下方 */
 .sidebar-head {
     flex-shrink: 0;
     display: grid;
-    grid-template-columns: 1fr 9fr;
+    grid-template-columns: auto 1fr;
     align-items: center;
-    gap: 6px 8px;
+    gap: 6px 10px;
 }
 
 .back-btn {
-    width: 100%;
-    padding: 6px 0;
-    background: rgba(255, 255, 255, 0.9);
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 15px;
-    color: var(--text-color);
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    transition: all 0.3s;
+    gap: 4px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 12px;
+    color: #fff;
+    white-space: nowrap;
+    transition: background 0.2s, border-color 0.2s, transform 0.2s;
 }
 
 .back-btn:hover {
-    background: #fff;
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.5);
     transform: translateX(-2px);
+}
+
+.back-btn:active {
+    transform: translateX(-1px) scale(0.97);
+}
+
+.back-btn svg {
+    display: block;
 }
 
 .now-playing {

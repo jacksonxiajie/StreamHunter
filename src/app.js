@@ -508,7 +508,7 @@ class WebPlayer {
             : height >= 1000 ? '1080P'
             : height >= 700 ? '720P'
             : height >= 400 ? '480P' : `${height}P`;
-        this.liveQuality.textContent = `实测 ${label}`;
+        this.liveQuality.textContent = label;
 
         // 采集站普遍不标注分辨率，用实测值修正当前资源（rank: 4K=4/1080P=3/720P=2）
         const rank = { '4K': 4, '1080P': 3, '720P': 2, '480P': 1 }[label] || 0;

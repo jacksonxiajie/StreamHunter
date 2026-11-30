@@ -65,6 +65,32 @@ WebPlayer/
 1. 安装 [Node.js](https://nodejs.org/) (推荐 v18+)
 2. 安装 npm (随 Node.js 一起安装)
 
+### 换机器/部署新项目（依赖恢复）
+
+依赖声明已全部纳入 Git 仓库，换机器只需 3 步即可恢复开发环境，无需手工逐条安装：
+
+```bash
+# 1. 克隆仓库
+git clone git@github.com:jacksonxiajie/StreamHunter.git
+cd StreamHunter
+
+# 2. 安装依赖（读取 package-lock.json 自动还原精确版本）
+**关于依赖文件说明**：
+- `package.json`：声明直接依赖（运行时 `axios`/`cheerio`，开发时 `electron`/`electron-builder`/`hls.js`/`dashjs`）
+- `package-lock.json`：锁定每个依赖的精确版本与子依赖树，保证换机后安装结果与本机一致
+- `node_modules/` 不进 Git（体积约数百 MB），由 `npm install` 自动重建
+
+**国内网络提示**：Electron 安装时需从 github.com 下载约 100MB 预编译二进制，若 `npm install` 卡在下载 Electron，先执行一次镜像配置再重试：
+
+```bash
+npm config set electron_mirror https://npmmirror.com/mirrors/electron/
+npm install
+```
+
+# 3. 启动开发
+npm start
+```
+
 ### 安装依赖
 
 ```bash

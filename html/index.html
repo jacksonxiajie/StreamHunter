@@ -74,7 +74,13 @@
             <!-- 右侧：视频选择区（返回 → 片名 → 播放源 → 选集） -->
             <aside class="player-sidebar">
                 <div class="sidebar-head">
-                    <button id="backBtn" class="back-btn" title="返回搜索" aria-label="返回搜索">←</button>
+                    <button id="backBtn" class="back-btn" title="返回搜索" aria-label="返回搜索">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 12H5" />
+                            <path d="M12 19l-7-7 7-7" />
+                        </svg>
+                        <span class="back-label">返回</span>
+                    </button>
                     <span class="now-playing" id="nowPlayingTitle"></span>
                     <span class="live-quality" id="liveQuality"></span>
                 </div>
