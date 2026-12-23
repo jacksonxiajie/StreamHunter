@@ -22,6 +22,10 @@ class CmsApiCrawler {
         // 公开的资源采集接口（每个会自动尝试 JSON，失败回退 XML）
         // 2026-11-22 实测：探测 55 个公开接口，下列 9 个 ac=videolist 关键词搜索可用（括号内为单次耗时）。
         // 资源站域名经常失效/换址，需按可访问情况维护；复测脚本见 doc/feature-status.md。
+        // 分类目录缓存（ac=list）：按源缓存 30 分钟，供"分类浏览"把 UI 类型名映射成各源的 type_id
+        this.classCache = new Map();
+        this.classTtl = 30 * 60 * 1000;
+
         this.resources = [
             { name: '速播资源', api: 'https://suboziyuan.com/api.php/provide/vod' },      // 20条/1.4s
             { name: '360资源', api: 'https://360zy.com/api.php/provide/vod' },            // 20条/1.6s
@@ -128,6 +132,86 @@ class CmsApiCrawler {
         return [];
     }
 
+    /**
+     * 分类目录（ac=list）：拿到该源的 {type_id, type_pid, type_name} 列表，
+     * 用于把 UI 的"电影/电视剧/动作…"映射成各源自己的 type_id。
+     */
+    async getClasses(res) {
+        const hit = this.classCache.get(res.name);
+        if (hit && Date.now() - hit.ts < this.classTtl) return hit.list;
+        try {
+            const resp = await axios.get(`${res.api}?ac=list`, {
+                headers: this.headers, timeout: this.timeout, responseType: 'text',
+            });
+            const list = this.parseClasses(resp.data);
+            if (list.length) this.classCache.set(res.name, { ts: Date.now(), list });
+            return list;
+        } catch (e) {
+            console.log(`[CMS:${res.name}] 分类目录获取失败(${e.code || e.message})`);
+            return [];
+        }
+    }
+
+    parseClasses(body) {
+        const text = (typeof body === 'string' ? body : JSON.stringify(body)).trim();
+        if (!text) return [];
+        if (text.startsWith('{') || text.startsWith('[')) {
+            try {
+                const data = JSON.parse(text);
+                const arr = data.class || data.categories || [];
+                return arr.map(c => ({
+                    id: String(c.type_id != null ? c.type_id : c.id || ''),
+                    pid: String(c.type_pid != null ? c.type_pid : c.pid || 0),
+                    name: this.cleanText(c.type_name || c.name),
+                })).filter(c => c.id && c.name);
+            } catch (e) {
+                return [];
+            }
+        }
+        if (text.startsWith('<')) {
+            const $ = cheerio.load(text, { xml: true });
+            const out = [];
+            $('class ty').each((_, el) => {
+                const name = this.cleanText($(el).text());
+                const id = String($(el).attr('id') || '');
+                if (id && name) out.push({ id, pid: '0', name });
+            });
+            return out;
+        }
+        return [];
+    }
+
+    /**
+     * 分类浏览取一页（20 条，接口侧 limit 上限约 20，翻页靠 pg）。
+     * 只有分类(t)与年份(year)在所有源上稳定生效；地区(area)/语言(lang)部分源会忽略，
+     * 因此调用方仍需在本地再过滤一遍。
+     */
+    async browsePage(res, opts = {}) {
+        const qs = ['ac=videolist'];
+        if (opts.typeId) qs.push(`t=${encodeURIComponent(opts.typeId)}`);
+        if (opts.year) qs.push(`year=${encodeURIComponent(opts.year)}`);
+        if (opts.area) qs.push(`area=${encodeURIComponent(opts.area)}`);
+        if (opts.lang) qs.push(`lang=${encodeURIComponent(opts.lang)}`);
+        qs.push(`pg=${opts.page || 1}`, 'limit=20');
+        const url = `${res.api}?${qs.join('&')}`;
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const resp = await axios.get(url, { headers: this.headers, timeout: this.timeout, responseType: 'text' });
+                const items = this.parse(resp.data, res.name);
+                if (items.length) return items;
+                if (attempt === 0 && this.isThrottled(resp.data)) {
+                    await this.sleep(1500);
+                    continue;
+                }
+                return [];
+            } catch (e) {
+                if (this.isDead(e)) return [];
+            }
+        }
+        return [];
+    }
+
     /** 是否为站点级不可达（重试其他 URL 形态无意义） */
     isDead(e) {
         const code = (e && e.code) || '';
@@ -173,6 +257,16 @@ class CmsApiCrawler {
                 // vod_play_from 与 vod_play_url 的 $$$ 分组一一对应，用于"切换视频源"
                 from: v.vod_play_from || v.play_from,
                 remarks: v.vod_remarks || v.remarks,
+                // 分类浏览需要的维度字段
+                area: v.vod_area,
+                lang: v.vod_lang,
+                classTags: v.vod_class,
+                typeId: v.type_id,
+                typeId1: v.type_id_1,
+                score: v.vod_score,
+                doubanScore: v.vod_douban_score,
+                hits: v.vod_hits,
+                updatedAt: v.vod_time,
             });
             if (item) out.push(item);
         }
@@ -200,6 +294,8 @@ class CmsApiCrawler {
                 type: $el.find('type').first().text(),
                 from: flags.join('$$$'),
                 remarks: $el.find('note').first().text(),
+                area: $el.find('area').first().text(),
+                lang: $el.find('lang').first().text(),
             });
             if (item) out.push(item);
         });
@@ -236,6 +332,18 @@ class CmsApiCrawler {
             description: `来自 ${resName} 采集接口 · ${sources.length} 个播放源${extra.year ? ' · ' + extra.year : ''}`,
             pic: extra.pic || '',
             year: extra.year || '',
+            // 分类浏览维度：类型名 / 地区 / 语言 / 题材标签 / 评分 / 更新时间
+            typeName: this.cleanText(extra.type),
+            area: this.cleanMeta(extra.area),
+            lang: this.cleanMeta(extra.lang),
+            classTags: this.cleanText(extra.classTags),
+            typeId: String(extra.typeId || ''),
+            typeId1: String(extra.typeId1 || ''),
+            score: parseFloat(extra.score) || 0,
+            doubanScore: parseFloat(extra.doubanScore) || 0,
+            hits: parseInt(extra.hits, 10) || 0,
+            updatedAt: extra.updatedAt || '',
+            remarks: this.cleanText(extra.remarks),
             playable: true,
             matchType: 'exact',
         };
@@ -338,6 +446,11 @@ class CmsApiCrawler {
         if (!s) return '';
         // 去掉苹果CMS标题里常见的 <em>高亮</em> 等标签
         return String(s).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    /** 清理地区/语言等短字段：个别源会带 ": 中国大陆" 这类前缀标点 */
+    cleanMeta(s) {
+        return this.cleanText(s).replace(/^[：:\-·|,\s]+/, '');
     }
 
     roundRobin(groups) {

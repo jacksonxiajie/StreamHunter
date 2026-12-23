@@ -63,22 +63,23 @@ function registerIPCHandlers() {
         return { success: true, message: '缓存已清理' };
     });
 
-    // 按年份检索（空关键词时由前端自动触发）
-    ipcMain.handle('search-by-year', async (event, year) => {
+    // 分类浏览（类型/题材/地区/语言/年份/排序）
+    ipcMain.handle('browse-videos', async (event, filters) => {
         try {
-            const y = String(year || '').trim();
-            if (!y) return { success: false, data: [], message: '未指定年份' };
-            console.log('收到年份检索请求:', y);
-            const r = await aggregator.searchWithMeta('', { year: y });
+            const f = filters || {};
+            console.log('收到分类浏览请求:', JSON.stringify(f));
+            const r = await aggregator.browse(f);
             return {
-                success: true,
+                success: r.items.length > 0,
                 data: r.items,
                 meta: r.meta,
-                message: `年份 ${y}：检索到 ${r.items.length} 个资源`
+                message: r.items.length
+                    ? `筛选命中 ${r.items.length} 个资源（${r.meta.responded}/${r.meta.sources} 个采集接口有结果，共 ${r.meta.lines} 条线路）`
+                    : '当前筛选条件下暂无资源，可放宽条件后重试',
             };
         } catch (error) {
-            console.error('年份检索失败:', error);
-            return { success: false, data: [], message: '年份检索失败: ' + error.message };
+            console.error('分类浏览失败:', error);
+            return { success: false, data: [], message: '分类浏览失败: ' + error.message };
         }
     });
 

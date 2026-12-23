@@ -4,7 +4,7 @@
 >
 > 状态说明：✅ 已实现并验证 / ⚠️ 部分实现（见备注）/ ❌ 未实现。
 > 核对范围：`src/crawlers/*`、`src/app.js`、`src/main/ipc-handlers.js`、`html/index.html`、`css/player.css`、`lib/*`。
-> 最近核对与更新：2026-11-22。
+> 最近核对与更新：2026-12-23。
 
 ## 1、检索功能（基线第 5 节「自主检索可用网络视频资源地址」）
 
@@ -105,8 +105,8 @@
 - ✅ 侧栏头部 1:9 同行：`.sidebar-head` 用 `grid-template-columns: 1fr 9fr`，返回按钮收为箭头方形按钮（title 提示"返回搜索"），片名单行省略并设 `title` 悬浮显示全名，清晰度徽标紧随其下；实测 19px : 173px ≈ 1:9.1
 - ✅ 主界面去菜单栏与滚动条：`Menu.setApplicationMenu(null)` + `autoHideMenuBar`；搜索页 `.results-area` 隐藏滚动条并压缩间距，1200×800 实测 `scrollHeight == clientHeight`、无溢出
 - ✅ 搜索按钮"动图背景"：按钮背景保持纯色，搜索中显示内置 `loading` 旋转动画（`spin` keyframes），实现方式与描述不同但效果等价；同上口径计为完成
-- ✅ 空输入按年份自动检索：进入界面即按当前年份（取系统年）调用 `search-by-year` IPC，CMS 接口用 `year=` 参数直查，前端按年份倒序、每年分页 20 条（`yearPageSize=20`），统计行显示"年份 X：共 N 个资源，第 P/TotalPages 页（本页 M 个）"（2026-11-30 完成）
-- ✅ 年份下拉 + 分页控件：搜索栏新增 `yearFilter`（2000~当前年倒序、默认当前年），切换年份即触发 `handleYearBrowse(y, 1)`；结果超过一页时显示分页条（上一页 / 页码输入回车跳转 / 下一页），按钮在首尾页自动 disabled（2026-11-30 完成）
+- ✅ 空输入按年份自动检索：进入界面即按当前年份（取系统年）调用 `search-by-year` IPC，CMS 接口用 `year=` 参数直查，前端按年份倒序、每年分页 20 条（`yearPageSize=20`），统计行显示"年份 X：共 N 个资源，第 P/TotalPages 页（本页 M 个）"（2026-11-30 完成）→ **2026-12-23 已升级为分类筛选影视库（见第 7 节），年份改为筛选面板中的一行，默认「全部」**
+- ✅ 年份下拉 + 分页控件：搜索栏新增 `yearFilter`（2000~当前年倒序、默认当前年），切换年份即触发 `handleYearBrowse(y, 1)`；结果超过一页时显示分页条（上一页 / 页码输入回车跳转 / 下一页），按钮在首尾页自动 disabled（2026-11-30 完成）→ **2026-12-23 `yearFilter` / `handleYearBrowse` 已被筛选面板 + `loadBrowse()/goPage()` 取代**
 - ✅ 取消检索统计信息 + 分页栏位置调整：删除搜索栏下方的 `search-meta` 行（及对应 `updateSearchMeta` 方法、`.search-meta` 样式），界面更干净；分页栏从搜索区下方移到 `.results-area` 内部、`.resource-list` 之后，水平居中贴底部（2026-11-30 完成）
 
 ## 6、打包与体积优化（2026-11-21）
@@ -132,7 +132,33 @@
 - `npm run build:win` 退出正常：`app.asar` 9,757,225 → 9,762,966 B（+5.7 KB），`dist\WebPlayer 1.0.0.exe` 71,146,634 → 71,147,507 B（+0.9 KB）
 - 包内校验：9 个新接口域名（`suboziyuan` / `360zy` / `hhzyapi` / `jinyingzy` / `api.zuidapi` / `mdzyapi` / `ffzyapi` / `apibdzy` / `ukuapi88`）与 `sourceBudget` 均在 asar 中命中；`_tmp-*` 临时脚本残留 0 次，`test/`、`doc/`、`*.md` 仍被排除
 
-## 7、仍需持续维护
+## 7、分类筛选 / 影视库（2026-12-23）
+
+原「年份下拉」只能按年取到 20 条最新资源，检索面过窄。改为参照影视站的分类库：六行筛选 + 海报网格 + 分页。
+
+- ✅ UI：`html/index.html` 的 `#filterBoard` + `app.js` 的 `FILTER_GROUPS` / `renderFilterBoard()` / `setFilter()`，六行条件为 类型 / 题材 / 地区 / 语言 / 年份 / 排序；任一条件切换立刻回第 1 页重新拉取（`browseToken` 丢弃过期响应）
+- ✅ 结果：海报网格（`buildResourceCard`，封面取 `vod_pic`、左上角豆瓣分、右下角更新状态、底部年份/地区/画质），每页 20 条，底部 `上一页 / 页码 / 下一页`
+- ✅ 后端：`aggregator.browse(filters)` + IPC `browse-videos`（原 `search-by-year` 移除）；关键词搜索路径保持 `search-videos` 不变
+- ✅ 分类目录：`cms.getClasses()` 取 `ac=list` 并按源缓存 30 分钟，用于把 UI 类型名映射成该源的 `type_id`
+- ⚠️ 接口能力实测（这是本轮最关键的发现）：
+  - `year=` 各源均生效；`t=` 只认**叶子分类**（`t=6`→动作片 20 条，`t=1`/`t=2` 返回空或仅返回分类本身）；`t=6,7` 不支持 OR（仍只回动作片）
+  - `area=` 仅部分源生效（非凡生效，速播忽略）；`lang=` 基本被忽略 —— 因此地区/语言统一在本地按关键词过滤（大陆/内地/国产、国语/普通话/汉语）
+  - `order=hits/score` 不被支持，排序全部在本地完成（时间取 `vod_time`，人气取 `vod_hits`，评分取 `vod_douban_score` 优先）
+- ✅ 取样策略：类型筛选 → 对该类型下每个叶子分类各取最新 1 页（池内并发 3，避免限流）；题材 → 直接用叶子 `t` 翻 1~4 页；无分类可用（源分类目录扁平或不可达）→ 退回全局分页
+- ✅ 结果合并沿用 `mergeByTitle`（同名跨站合成一张卡片，多线路进「切换视频源」），最终上限 300 个资源
+
+| 筛选组合 | 合源后命中 | 接口原始条数 | 耗时 |
+|----------|-----------|-------------|------|
+| 默认（全部/时间） | 157 | 320 | 3.4s |
+| 电影 | 748（返回上限 300，15 页） | 1345 | 4.6s |
+| 动漫 | 185 | 348 | 2.6s |
+| 电影+大陆 | 321 | 1337 | 5.3s |
+| 电影+喜剧+2025 | 215 | 483 | 6.7s |
+| 日本+日语 | 84 | 640 | 4.7s |
+
+- 魔都资源（mdzyapi.com）本轮全接口 ECONNRESET（分类目录与 videolist 均失败），按源级不可达跳过，不影响其他 8 源；恢复后无需改代码。
+
+## 8、仍需持续维护
 
 - 资源站域名失效是常态：定期跑 `npm run test:sources`，按输出把失效项从 `cms-api.js` 的 `resources` 移除、把恢复的备用项补进来；`site-html.js` 的 `sites` 同理。
 - 多数采集站已把 `wd` 关键词搜索改为授权功能（403 / 禁搜索），公开可用的接口数量会持续波动。

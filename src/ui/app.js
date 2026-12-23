@@ -1,3 +1,17 @@
+// 影视库筛选维度（值直接传给主进程；"全部" 表示不限制）
+const FILTER_GROUPS = [
+    { key: 'type', label: '类型', options: ['全部', '电影', '电视剧', '动漫', '综艺', '纪录片', '短剧'] },
+    { key: 'genre', label: '题材', options: ['全部', '动作', '喜剧', '爱情', '科幻', '恐怖', '剧情', '战争', '悬疑', '犯罪', '奇幻', '惊悚', '古装', '家庭', '灾难', '武侠', '冒险'] },
+    { key: 'area', label: '地区', options: ['全部', '大陆', '香港', '台湾', '美国', '日本', '韩国', '英国', '法国', '泰国'] },
+    { key: 'lang', label: '语言', options: ['全部', '国语', '粤语', '英语', '日语', '韩语', '法语', '泰语'] },
+    { key: 'year', label: '年份', options: [] }, // 由 renderFilterBoard 填充 2000~今年
+    {
+        key: 'sort',
+        label: '排序',
+        options: [{ value: 'time', label: '时间' }, { value: 'hits', label: '人气' }, { value: 'score', label: '评分' }],
+    },
+];
+
 // 应用主逻辑：搜索视图 + 播放视图双界面
 class WebPlayer {
     constructor() {
@@ -12,10 +26,12 @@ class WebPlayer {
         this.allResults = [];
         this.searchHistory = [];
         this.isElectron = navigator.userAgent.toLowerCase().includes('electron');
-        this.currentYear = String(new Date().getFullYear());
-        this.yearPage = 1;
-        this.yearPageSize = 20;
-        this.yearResults = []; // 年份模式缓存的全量结果
+        this.page = 1;
+        this.pageSize = 20;
+        this.browseResults = []; // 分类浏览的全量结果（前端分页）
+        this.mode = 'browse';    // browse=筛选浏览，search=关键词搜索
+        this.browseToken = 0;    // 分类浏览请求序号，用于丢弃过期响应
+        this.filters = { type: '全部', genre: '全部', area: '全部', lang: '全部', year: '全部', sort: 'time' };
 
         console.log(this.isElectron ? '运行在 Electron 环境' : '运行在浏览器环境');
 
@@ -58,16 +74,16 @@ class WebPlayer {
 
         // 画质筛选与结果统计
         this.qualityFilter = document.getElementById('qualityFilter');
-        this.yearFilter = document.getElementById('yearFilter');
-        this.yearPager = document.getElementById('yearPager');
+        this.filterBoard = document.getElementById('filterBoard');
+        this.pager = document.getElementById('pager');
         this.prevPageBtn = document.getElementById('prevPageBtn');
         this.nextPageBtn = document.getElementById('nextPageBtn');
         this.pagerInfo = document.getElementById('pagerInfo');
         this.pagerJump = document.getElementById('pagerJump');
-        this.lastMeta = null; // 本轮采集覆盖情况（仅 Electron 爬虫路径有值，已不展示在界面上）
+        this.lastMeta = null; // 本轮采集覆盖情况（仅 Electron 爬虫路径有值，不展示在界面上）
 
-        // 填充年份下拉：2000 ~ 当前年，默认选当前年
-        this.populateYearOptions();
+        // 渲染分类筛选面板
+        this.renderFilterBoard();
 
         // 播放源切换与实时清晰度
         this.sourceSection = document.getElementById('sourceSection');
@@ -85,24 +101,13 @@ class WebPlayer {
             if (e.key === 'Enter') this.handleSearch();
         });
         this.qualityFilter.addEventListener('change', () => this.applyQualityFilter());
-        this.yearFilter.addEventListener('change', (e) => {
-            const y = e.target.value;
-            if (y) this.handleYearBrowse(y, 1);
-        });
-        this.prevPageBtn.addEventListener('click', () => {
-            if (this.yearPage > 1) this.handleYearBrowse(this.currentYear, this.yearPage - 1);
-        });
-        this.nextPageBtn.addEventListener('click', () => {
-            const totalPages = Math.ceil(this.yearResults.length / this.yearPageSize);
-            if (this.yearPage < totalPages) this.handleYearBrowse(this.currentYear, this.yearPage + 1);
-        });
+        this.prevPageBtn.addEventListener('click', () => this.goPage(this.page - 1));
+        this.nextPageBtn.addEventListener('click', () => this.goPage(this.page + 1));
         this.pagerJump.addEventListener('keypress', (e) => {
             if (e.key !== 'Enter') return;
             const p = parseInt(e.target.value, 10);
             if (!p || p < 1) return;
-            const totalPages = Math.ceil(this.yearResults.length / this.yearPageSize);
-            const clamped = Math.min(Math.max(p, 1), totalPages);
-            this.handleYearBrowse(this.currentYear, clamped);
+            this.goPage(p);
         });
 
         // 返回搜索界面
@@ -132,8 +137,8 @@ class WebPlayer {
 
         this.syncVolumeUI();
 
-        // 首次进入界面：自动按当前年份检索（需求：用户输入为空时按年份自动搜索）
-        this.handleYearBrowse(this.currentYear, 1);
+        // 首次进入界面：按当前筛选条件（默认全部/时间）自动拉取影视库
+        this.loadBrowse(1);
     }
 
     // ===================== 视图切换 =====================
@@ -161,9 +166,9 @@ class WebPlayer {
     async handleSearch() {
         const query = this.searchInput.value.trim();
 
-        // 空输入：按当前年份自动检索（需求：用户输入为空时按年份自动搜索）
+        // 空输入：回到分类筛选浏览
         if (!query) {
-            return this.handleYearBrowse(this.currentYear, 1);
+            return this.loadBrowse(1);
         }
 
         // 检查是否是直接的视频链接
@@ -175,8 +180,8 @@ class WebPlayer {
         // 显示加载状态
         this.setLoading(true);
         this.lastMeta = null;
-        this.yearMode = false;
-        this.yearPager.style.display = 'none';
+        this.mode = 'search';
+        this.pager.style.display = 'none';
 
         try {
             // 使用 Electron API 或浏览器模式搜索
@@ -215,71 +220,113 @@ class WebPlayer {
         }
     }
 
-    // 按年份浏览（空输入时自动触发，每年分页 20 条）
-    async handleYearBrowse(year, page = 1) {
-        this.currentYear = String(year);
-        this.yearPage = page;
+    // ===================== 分类筛选（影视库） =====================
+
+    // 渲染筛选面板：类型 / 题材 / 地区 / 语言 / 年份 / 排序
+    renderFilterBoard() {
+        if (!this.filterBoard) return;
+        const years = ['全部'];
+        for (let y = new Date().getFullYear(); y >= 2000; y--) years.push(String(y));
+
+        this.filterBoard.innerHTML = '';
+        FILTER_GROUPS.forEach(group => {
+            const options = group.key === 'year' ? years : group.options;
+
+            const row = document.createElement('div');
+            row.className = 'filter-row';
+
+            const label = document.createElement('span');
+            label.className = 'filter-label';
+            label.textContent = group.label;
+
+            const chips = document.createElement('div');
+            chips.className = 'filter-chips';
+            options.forEach(opt => {
+                const value = typeof opt === 'string' ? opt : opt.value;
+                const text = typeof opt === 'string' ? opt : opt.label;
+                const chip = document.createElement('button');
+                chip.className = 'filter-chip' + (this.filters[group.key] === value ? ' active' : '');
+                chip.textContent = text;
+                chip.addEventListener('click', () => this.setFilter(group.key, value));
+                chips.appendChild(chip);
+            });
+
+            row.appendChild(label);
+            row.appendChild(chips);
+            this.filterBoard.appendChild(row);
+        });
+    }
+
+    // 切换某个筛选条件：立刻回到第 1 页重新拉取
+    setFilter(key, value) {
+        if (this.filters[key] === value) return;
+        this.filters[key] = value;
+        this.renderFilterBoard();
+        this.loadBrowse(1);
+    }
+
+    // 按当前筛选条件拉取影视库（后端已合并去重并排好序，这里只做前端分页）
+    async loadBrowse(page = 1) {
+        this.mode = 'browse';
+        this.page = page;
         this.setLoading(true);
         this.lastMeta = null;
+        const token = ++this.browseToken; // 连点筛选时丢弃过期响应
         try {
             let results = [];
-            if (this.isElectron && window.electronAPI && window.electronAPI.searchByYear) {
-                const response = await window.electronAPI.searchByYear(this.currentYear);
-                if (response.success) {
-                    results = response.data;
-                    this.lastMeta = response.meta || null;
+            if (this.isElectron && window.electronAPI && window.electronAPI.browseVideos) {
+                const response = await window.electronAPI.browseVideos(this.filters);
+                if (token !== this.browseToken) return;
+                results = response.success ? response.data : [];
+                this.lastMeta = response.meta || null;
+                if (!response.success && response.message) {
+                    console.log('分类浏览无结果:', response.message);
                 }
+            } else {
+                // 浏览器模式没有主进程爬虫，只能给示例资源
+                results = await this.searchVideoResources('');
             }
-            this.yearResults = results;
-            // 按年份倒序（后端已排好），前端再按页切片
-            const start = (this.yearPage - 1) * this.yearPageSize;
-            const pageItems = this.yearResults.slice(start, start + this.yearPageSize);
-            this.displaySearchResults(pageItems, true);
-            // 在搜索栏统计行展示"年份 + 分页"信息
-            if (this.lastMeta) {
-                this.lastMeta = Object.assign({}, this.lastMeta, {
-                    year: this.currentYear,
-                    page: this.yearPage,
-                    pageSize: this.yearPageSize,
-                    total: this.yearResults.length,
-                });
-            }
-            // 同步年份下拉选中项 + 分页控件可见性
-            if (this.yearFilter.value !== this.currentYear) {
-                this.yearFilter.value = this.currentYear;
-            }
-            this.updatePagerUI();
+            if (token !== this.browseToken) return;
+            this.browseResults = results;
+            this.renderPage();
         } catch (error) {
-            this.displaySearchResults([], true);
-            console.error('Year browse error:', error);
+            if (token !== this.browseToken) return;
+            this.browseResults = [];
+            this.renderPage();
+            console.error('Browse error:', error);
         } finally {
-            this.setLoading(false);
+            if (token === this.browseToken) this.setLoading(false);
         }
     }
 
-    // 填充年份下拉：2000 ~ 当前年，倒序排列（当前年在最上）
-    populateYearOptions() {
-        const current = new Date().getFullYear();
-        const frag = document.createDocumentFragment();
-        for (let y = current; y >= 2000; y--) {
-            const opt = document.createElement('option');
-            opt.value = String(y);
-            opt.textContent = `${y} 年`;
-            frag.appendChild(opt);
-        }
-        this.yearFilter.appendChild(frag);
-        this.yearFilter.value = this.currentYear;
+    // 渲染当前页（每页 20 条）并同步分页控件
+    renderPage() {
+        const start = (this.page - 1) * this.pageSize;
+        this.displaySearchResults(this.browseResults.slice(start, start + this.pageSize));
+        this.updatePagerUI();
+    }
+
+    // 翻页：仅浏览模式有效
+    goPage(page) {
+        if (this.mode !== 'browse') return;
+        const totalPages = Math.max(1, Math.ceil(this.browseResults.length / this.pageSize));
+        const target = Math.min(Math.max(1, page), totalPages);
+        if (target === this.page) return;
+        this.page = target;
+        this.renderPage();
+        const area = document.querySelector('.results-area');
+        if (area) area.scrollTop = 0;
     }
 
     // 更新分页控件可见性与按钮状态
     updatePagerUI() {
-        const total = this.yearResults.length;
-        const totalPages = Math.max(1, Math.ceil(total / this.yearPageSize));
+        const total = this.browseResults.length;
+        const totalPages = Math.max(1, Math.ceil(total / this.pageSize));
         // 仅当总结果超过一页时才显示分页条
-        this.yearPager.style.display = totalPages > 1 ? 'flex' : 'none';
-        this.prevPageBtn.disabled = this.yearPage <= 1;
-        this.nextPageBtn.disabled = this.yearPage >= totalPages;
-        this.pagerInfo.textContent = `第 ${this.yearPage} / ${totalPages} 页`;
+        this.pager.style.display = totalPages > 1 ? 'flex' : 'none';
+        this.prevPageBtn.disabled = this.page <= 1;
+        this.nextPageBtn.disabled = this.page >= totalPages;
+        this.pagerInfo.textContent = `第 ${this.page} / ${totalPages} 页`;
         this.pagerJump.max = totalPages;
         this.pagerJump.value = '';
     }
@@ -305,17 +352,17 @@ class WebPlayer {
         this.playEpisode(0);
     }
 
-    // 显示搜索结果：缓存全量结果，再按当前画质筛选渲染
-    displaySearchResults(results, yearMode = false) {
-        this.yearMode = yearMode;
+    // 显示搜索结果：缓存当前页结果，再按当前画质筛选渲染
+    displaySearchResults(results) {
         this.allResults = Array.isArray(results) ? results : [];
 
         if (this.allResults.length === 0) {
             this.resourceList.style.display = 'none';
             this.infoSection.style.display = 'block';
-            this.showError(yearMode ? `年份 ${this.currentYear} 暂无资源` : '未找到相关资源，请尝试其他关键词');
+            this.showError('当前条件下暂无资源，可放宽筛选条件或换个关键词');
             return;
         }
+        this.infoSection.style.display = 'none';
         this.applyQualityFilter();
     }
 
@@ -326,30 +373,70 @@ class WebPlayer {
             ? this.allResults.filter(it => (it.qualityRank || 0) >= min)
             : this.allResults.slice();
 
-        this.infoSection.style.display = 'none';
         this.resourceList.style.display = 'grid';
         this.resourceList.innerHTML = '';
 
         if (list.length === 0) {
-            this.resourceList.innerHTML = `<div class="no-results">当前画质条件下无结果（共 ${this.allResults.length} 条其他画质资源，可切回“全部画质”）</div>`;
+            this.resourceList.innerHTML = `<div class="no-results">当前画质条件下无结果（本页共 ${this.allResults.length} 条其他画质资源，可切回“全部画质”）</div>`;
             return;
         }
 
-        list.forEach((result) => {
-            const item = document.createElement('div');
-            item.className = 'resource-item';
-            const srcCount = (result.sources && result.sources.length) || 1;
-            item.innerHTML = `
-                <div class="resource-title">${result.title}</div>
-                <div class="resource-info">
-                    <span>${result.type === 'movie' ? '电影' : '电视剧'} | ${result.size || '未知'}${srcCount > 1 ? ` | ${srcCount} 源` : ''}</span>
-                    <span class="resource-quality">${result.quality || '自动'}</span>
-                </div>
-            `;
-            // 点击资源项 → 进入播放界面
-            item.addEventListener('click', () => this.selectResource(result));
-            this.resourceList.appendChild(item);
-        });
+        list.forEach(result => this.resourceList.appendChild(this.buildResourceCard(result)));
+    }
+
+    /** 海报卡片：封面 + 豆瓣评分 + 更新状态 + 片名 + 年份/地区/画质 */
+    buildResourceCard(result) {
+        const card = document.createElement('div');
+        card.className = 'resource-item';
+
+        const poster = document.createElement('div');
+        poster.className = 'resource-poster';
+        if (result.pic) {
+            poster.style.backgroundImage = `url("${String(result.pic).replace(/"/g, '%22')}")`;
+        } else {
+            poster.classList.add('poster-empty');
+            poster.textContent = String(result.title || '?').slice(0, 1);
+        }
+
+        const score = this.displayScore(result);
+        if (score > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'poster-score';
+            badge.textContent = `豆瓣 ${score.toFixed(1)}`;
+            poster.appendChild(badge);
+        }
+        if (result.remarks) {
+            const remark = document.createElement('span');
+            remark.className = 'poster-remark';
+            remark.textContent = result.remarks;
+            poster.appendChild(remark);
+        }
+
+        const title = document.createElement('div');
+        title.className = 'resource-title';
+        title.textContent = result.title;
+        title.title = result.title;
+
+        const info = document.createElement('div');
+        info.className = 'resource-info';
+        const srcCount = (result.sources && result.sources.length) || 1;
+        info.textContent = [
+            result.year,
+            result.area,
+            result.quality || '自动',
+            srcCount > 1 ? `${srcCount} 源` : '',
+        ].filter(Boolean).join(' · ');
+
+        card.appendChild(poster);
+        card.appendChild(title);
+        card.appendChild(info);
+        card.addEventListener('click', () => this.selectResource(result));
+        return card;
+    }
+
+    /** 评分展示：豆瓣评分优先，其次站内评分 */
+    displayScore(it) {
+        return (it.doubanScore > 0 ? it.doubanScore : it.score) || 0;
     }
 
     // 搜索视频资源（浏览器模式备用）

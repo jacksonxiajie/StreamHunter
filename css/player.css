@@ -110,26 +110,69 @@ body {
     border-color: var(--primary-color);
 }
 
-/* 年份下拉：样式同画质下拉，但宽度更窄 */
-.year-select {
-    padding: 0 14px;
-    border: 2px solid var(--border-color);
-    border-radius: 8px;
-    background: white;
-    font-size: 14px;
-    color: var(--text-color);
-    cursor: pointer;
-    outline: none;
-    white-space: nowrap;
-    transition: all 0.3s;
+/* ===================== 分类筛选面板 ===================== */
+/* 类型 / 题材 / 地区 / 语言 / 年份 / 排序，每行一组可点选的条件 */
+.filter-board {
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto 10px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
-.year-select:focus {
-    border-color: var(--primary-color);
+.filter-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.filter-label {
+    flex-shrink: 0;
+    width: 34px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.filter-chips {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+.filter-chip {
+    padding: 3px 12px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s, color 0.2s;
+}
+
+.filter-chip:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.filter-chip.active {
+    background: rgba(255, 255, 255, 0.92);
+    color: #4a3a7a;
+    font-weight: 600;
 }
 
 /* 分页控件：位于资源显示区最下方，水平居中 */
-.year-pager {
+.pager {
     margin: 12px auto 8px;
     display: flex;
     align-items: center;
@@ -290,38 +333,82 @@ body {
     border-left: 3px solid var(--primary-color);
 }
 
-/* 资源列表：网格自适应列数，窗口最大化后自动铺满多列 */
+/* 资源列表：海报网格，窗口最大化后自动增加列数 */
 .resource-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
     gap: 16px;
 }
 
 .resource-item {
     background: var(--card-bg);
-    border-radius: 8px;
-    padding: 15px;
+    border-radius: 10px;
+    overflow: hidden;
     box-shadow: var(--shadow);
     cursor: pointer;
-    transition: all 0.3s;
+    transition: all 0.25s;
     border: 2px solid transparent;
 }
 
 .resource-item:hover {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
     box-shadow: var(--shadow-lg);
     border-color: var(--primary-color);
 }
 
 .resource-item.active {
     border-color: var(--primary-color);
-    background: rgba(102, 126, 234, 0.08);
+}
+
+/* 封面：2:3 竖版，未取到图片时显示片名首字 */
+.resource-poster {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    background-color: #2f3145;
+    background-size: cover;
+    background-position: center;
+}
+
+.poster-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.28);
+    background-image: linear-gradient(135deg, #4b4f6b, #2f3145);
+}
+
+.poster-score {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(82, 196, 26, 0.92);
+    color: #fff;
+    font-size: 12px;
+}
+
+.poster-remark {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    max-width: calc(100% - 12px);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .resource-title {
-    font-size: 16px;
+    padding: 8px 10px 0;
+    font-size: 14px;
     font-weight: 600;
-    margin-bottom: 8px;
     color: var(--text-color);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -329,19 +416,12 @@ body {
 }
 
 .resource-info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 13px;
-    color: var(--text-secondary);
-}
-
-.resource-quality {
-    padding: 4px 8px;
-    border-radius: 4px;
-    background: var(--primary-color);
-    color: white;
+    padding: 4px 10px 10px;
     font-size: 12px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* ===================== 播放视图 ===================== */
@@ -848,7 +928,26 @@ body {
     }
 
     .resource-list {
-        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        gap: 10px;
+    }
+
+    .filter-board {
+        padding: 6px 8px;
+    }
+
+    .filter-label {
+        width: 28px;
+        font-size: 12px;
+    }
+
+    .filter-chips {
+        gap: 2px 8px;
+    }
+
+    .filter-chip {
+        padding: 2px 8px;
+        font-size: 12px;
     }
 }
 

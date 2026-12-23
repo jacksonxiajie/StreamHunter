@@ -8,8 +8,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 搜索视频资源
     searchVideos: (keyword) => ipcRenderer.invoke('search-videos', keyword),
 
-    // 按年份检索（空输入自动触发）
-    searchByYear: (year) => ipcRenderer.invoke('search-by-year', year),
+    // 分类浏览（类型/题材/地区/语言/年份/排序）
+    browseVideos: (filters) => ipcRenderer.invoke('browse-videos', filters),
 
     // 清理缓存
     clearCache: () => ipcRenderer.invoke('clear-cache'),

@@ -3,6 +3,48 @@
 const CmsApiCrawler = require('./cms-api');
 const SiteHtmlCrawler = require('./site-html');
 
+// ===== 分类浏览词表 =====
+// 顶级类型：UI 选项 -> 各采集源分类名（用于映射 type_id，并在源忽略参数时本地兜底）
+const TYPE_ALIASES = {
+    '电影': ['电影', '电影片', '4K电影'],
+    '电视剧': ['电视剧', '连续剧'],
+    '动漫': ['动漫', '动漫片'],
+    '综艺': ['综艺', '综艺片'],
+    '纪录片': ['纪录片', '记录片'],
+    '短剧': ['短剧'],
+};
+
+// 题材：叶子分类名或资源题材标签（vod_class）里出现即命中
+const GENRE_TOKENS = {
+    '动作': ['动作'], '喜剧': ['喜剧'], '爱情': ['爱情'], '科幻': ['科幻'],
+    '恐怖': ['恐怖'], '剧情': ['剧情'], '战争': ['战争'], '悬疑': ['悬疑'],
+    '犯罪': ['犯罪'], '奇幻': ['奇幻'], '惊悚': ['惊悚'], '古装': ['古装', '历史'],
+    '家庭': ['家庭'], '灾难': ['灾难'], '武侠': ['武侠'], '冒险': ['冒险'],
+};
+
+// 地区/语言：各源写法不一致（中国大陆/大陆/国产、普通话/国语…），统一按关键词匹配
+const AREA_TOKENS = {
+    '大陆': ['大陆', '内地', '国产'],
+    '香港': ['香港', '港'],
+    '台湾': ['台湾', '台'],
+    '美国': ['美国', '美'],
+    '日本': ['日本', '日'],
+    '韩国': ['韩国', '韩'],
+    '英国': ['英国', '英'],
+    '法国': ['法国', '法'],
+    '泰国': ['泰国', '泰'],
+};
+
+const LANG_TOKENS = {
+    '国语': ['国语', '普通话', '汉语'],
+    '粤语': ['粤语', '粤'],
+    '英语': ['英语', '英文', '英'],
+    '日语': ['日语', '日'],
+    '韩语': ['韩语', '韩'],
+    '法语': ['法语', '法'],
+    '泰语': ['泰语', '泰'],
+};
+
 class VideoSearchAggregator {
     constructor() {
         this.cms = new CmsApiCrawler();
@@ -97,6 +139,178 @@ class VideoSearchAggregator {
         this.cache.set(cacheKey, { items: final, meta });
         setTimeout(() => this.cache.delete(cacheKey), this.cacheTtl);
         return { items: final, meta };
+    }
+
+    /**
+     * 分类浏览：类型 / 题材 / 地区 / 语言 / 年份 + 排序。
+     * 采集接口只有「分类(t)」与「年份(year)」在各源上稳定生效，地区/语言多数源会直接忽略，
+     * 因此：接口参数尽量带上 → 每个源多拉几页样本 → 本地按地区/语言/题材再过滤一遍 → 本地排序。
+     * @param {object} filters { type, genre, area, lang, year, sort:'time'|'hits'|'score' }
+     * @returns {Promise<{items: Array, meta: Object}>}
+     */
+    async browse(filters = {}) {
+        const started = Date.now();
+        const f = {
+            type: this.pick(filters.type),
+            genre: this.pick(filters.genre),
+            area: this.pick(filters.area),
+            lang: this.pick(filters.lang),
+            year: this.pick(filters.year),
+            sort: ['time', 'hits', 'score'].includes(filters.sort) ? filters.sort : 'time',
+        };
+        const cacheKey = `browse::${JSON.stringify(f)}`;
+        if (this.cache.has(cacheKey)) {
+            console.log('[聚合器] 命中缓存（分类浏览）');
+            return this.cache.get(cacheKey);
+        }
+
+        // 地区/语言/题材只能本地过滤，需要更大的样本池（接口每页上限 20 条）
+        const localOnly = !!(f.area || f.lang || f.genre);
+        const pages = localOnly ? 4 : 2;
+        const groups = await Promise.all(this.cms.resources.map(res =>
+            this.withDeadline(this.browseSource(res, f, pages), 25000, res.name).catch(() => [])
+        ));
+        const raw = [].concat(...groups);
+        const unique = this.mergeByTitle(raw);
+        const matched = unique.filter(it => this.matchFilters(it, f));
+        const sorted = matched.sort(this.sorter(f.sort));
+        const final = sorted.slice(0, this.maxResults * 5);
+
+        const meta = {
+            filters: f,
+            pages,
+            sources: this.cms.resources.length,
+            responded: groups.filter(g => g.length > 0).length,
+            raw: raw.length,
+            merged: unique.length,
+            matched: matched.length,
+            returned: final.length,
+            lines: final.reduce((n, it) => n + ((it.sources || []).length || 1), 0),
+            elapsed: Date.now() - started,
+        };
+        console.log(`[聚合器] 分类浏览 ${JSON.stringify(f)}：${meta.responded}/${meta.sources} 个源有结果，`
+            + `原始 ${meta.raw} → 同名合源 ${meta.merged} → 筛选命中 ${meta.matched} → 返回 ${meta.returned}（${meta.elapsed}ms）`);
+
+        this.cache.set(cacheKey, { items: final, meta });
+        setTimeout(() => this.cache.delete(cacheKey), this.cacheTtl);
+        return { items: final, meta };
+    }
+
+    /**
+     * 单源分类浏览。
+     * 实测：接口的 t 只认「叶子分类」（如"动作片"=6），顶级分类（电影/电视剧）传 t 返回空，
+     * 所以类型筛选改为「对顶级分类下每个叶子分类各取最新一页」，既走服务端分类又不会串类。
+     */
+    async browseSource(res, f, pages) {
+        const needClasses = !!(f.type || f.genre);
+        const classes = needClasses ? await this.cms.getClasses(res) : [];
+        const typeIds = f.type ? this.resolveTypeIds(classes, f.type) : { all: [] };
+        const genreId = f.genre ? (this.resolveIds(classes, GENRE_TOKENS[f.genre], true)[0] || '') : '';
+        const base = { year: f.year, area: f.area, lang: f.lang };
+
+        let items = [];
+        if (genreId) {
+            // 题材：接口 t 直接命中叶子分类，按页取
+            items = await this.fetchPages(res, { ...base, typeId: genreId }, pages);
+        } else if (f.type && typeIds.leaves && typeIds.leaves.length) {
+            // 类型：按该类型下的叶子分类（动作片/爱情片…）分别取最新 1 页
+            const lists = await this.pool(typeIds.leaves, 3, leafId =>
+                this.fetchPages(res, { ...base, typeId: leafId }, 1));
+            items = [].concat(...lists);
+        } else {
+            // 无分类可用（源分类目录扁平/不可达）时退回全局分页
+            items = await this.fetchPages(res, base, pages);
+        }
+        return f.type ? items.filter(it => this.hitType(it, typeIds.all, f.type)) : items;
+    }
+
+    /** 串行拉取若干页（同源并发太高容易被采集站限流） */
+    async fetchPages(res, params, pages) {
+        const items = [];
+        for (let p = 1; p <= pages; p++) {
+            const list = await this.cms.browsePage(res, { ...params, page: p }).catch(() => []);
+            if (!list.length) break;
+            items.push(...list);
+        }
+        return items;
+    }
+
+    /** 有限并发映射：叶子分类较多时不一次性打爆采集站 */
+    async pool(list, limit, fn) {
+        const out = new Array(list.length);
+        let cursor = 0;
+        const workers = Array.from({ length: Math.min(limit, list.length) }, async () => {
+            while (cursor < list.length) {
+                const i = cursor++;
+                out[i] = await fn(list[i], i);
+            }
+        });
+        await Promise.all(workers);
+        return out;
+    }
+
+    /** 某顶级类型在该源下的 id：顶级 id + 其所有子分类 id */
+    resolveTypeIds(classes, type) {
+        const aliases = TYPE_ALIASES[type] || [type];
+        const tops = classes.filter(c => c.pid === '0' && aliases.some(a => c.name.includes(a)));
+        const topIds = tops.map(c => c.id);
+        const leaves = classes.filter(c => topIds.includes(c.pid)).map(c => c.id);
+        return { all: [...new Set([...topIds, ...leaves])], leaves };
+    }
+
+    /** 在源分类目录里找名字匹配的 type_id（leafOnly=true 时只认子分类，如"动作片"） */
+    resolveIds(classes, tokens, leafOnly = false) {
+        if (!tokens || !tokens.length) return [];
+        const hits = classes.filter(c => {
+            if (leafOnly && c.pid === '0') return false;
+            return tokens.some(t => c.name.includes(t));
+        });
+        // 顶级分类（pid=0）优先作为分类入口
+        hits.sort((a, b) => (a.pid === '0' ? 0 : 1) - (b.pid === '0' ? 0 : 1));
+        return hits.map(c => c.id);
+    }
+
+    hitType(it, ids, type) {
+        if (ids.length) return ids.includes(it.typeId) || ids.includes(it.typeId1);
+        // 分类目录没取到（源故障）时退回按分类名判断，避免把整源结果都放进来
+        const aliases = TYPE_ALIASES[type] || [type];
+        return aliases.some(a => String(it.typeName || '').includes(a));
+    }
+
+    /** 本地过滤：年份精确、题材/地区/语言按关键词（兼容各源不同写法） */
+    matchFilters(it, f) {
+        if (f.year && String(it.year || '') !== f.year) return false;
+        if (f.genre && !this.hitTokens(`${it.classTags || ''} ${it.typeName || ''}`, GENRE_TOKENS[f.genre] || [f.genre])) return false;
+        if (f.area && !this.hitTokens(it.area, AREA_TOKENS[f.area] || [f.area])) return false;
+        if (f.lang && !this.hitTokens(it.lang, LANG_TOKENS[f.lang] || [f.lang])) return false;
+        return true;
+    }
+
+    hitTokens(value, tokens) {
+        const s = String(value || '');
+        if (!s) return false;
+        return tokens.some(t => s.includes(t));
+    }
+
+    /** 排序：时间（更新时间倒序）/ 人气（点击量）/ 评分（豆瓣优先） */
+    sorter(sort) {
+        const ts = s => {
+            const t = Date.parse(String(s || '').replace(/-/g, '/'));
+            return isNaN(t) ? 0 : t;
+        };
+        if (sort === 'hits') return (a, b) => (b.hits || 0) - (a.hits || 0) || ts(b.updatedAt) - ts(a.updatedAt);
+        if (sort === 'score') return (a, b) => this.rankScore(b) - this.rankScore(a) || ts(b.updatedAt) - ts(a.updatedAt);
+        return (a, b) => ts(b.updatedAt) - ts(a.updatedAt);
+    }
+
+    rankScore(it) {
+        return (it.doubanScore > 0 ? it.doubanScore : it.score) || 0;
+    }
+
+    /** UI 传 "全部" 时视为不限制 */
+    pick(v) {
+        const s = String(v == null ? '' : v).trim();
+        return s === '全部' ? '' : s;
     }
 
     /** 超时弃用：支线源太慢时先返回已有结果，不让用户等整个慢源 */
